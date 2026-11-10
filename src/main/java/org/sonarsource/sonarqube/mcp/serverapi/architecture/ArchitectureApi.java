@@ -18,6 +18,7 @@ package org.sonarsource.sonarqube.mcp.serverapi.architecture;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonParser;
 import jakarta.annotation.Nullable;
 import java.math.BigDecimal;
 import java.net.HttpURLConnection;
@@ -67,6 +68,7 @@ public class ArchitectureApi {
   private static final String INVALID_FINDINGS_PAGE = "Invalid public findings page.";
   /** SonarQube Server has no organizations; its architecture endpoints expect this fixed id. */
   public static final String SERVER_ORGANIZATION_ID = "00000000-0000-4000-0000-000000000000";
+  public static final int MAX_FINDING_PAGE_SIZE = 50;
   public static final int MAX_PERSPECTIVES = 50;
   public static final List<String> LANGUAGES = List.of("java", "cs", "js", "ts", "py");
 
@@ -474,8 +476,8 @@ public class ArchitectureApi {
   }
 
   public static void validateFindingPage(int pageIndex, int pageSize) {
-    if (pageIndex < 1 || pageSize < 0 || pageSize > 1000) {
-      throw new IllegalArgumentException("Page must be >= 1 and page size must be between 0 and 1000.");
+    if (pageIndex < 1 || pageSize < 0 || pageSize > MAX_FINDING_PAGE_SIZE) {
+      throw new IllegalArgumentException("Page must be >= 1 and page size must be between 0 and " + MAX_FINDING_PAGE_SIZE + ".");
     }
   }
 
@@ -517,6 +519,11 @@ public class ArchitectureApi {
 
   private static <T> T fromJson(HttpClient.Response toBeClosed, Class<T> type, Gson decoder) {
     try (var response = toBeClosed) {
+      if (type == CurrentArchitectures.class) {
+        var json = JsonParser.parseString(response.bodyAsString());
+        CurrentGraphShape.validate(json);
+        return decoder.fromJson(json, type);
+      }
       return Objects.requireNonNull(decoder.fromJson(response.bodyAsString(), type));
     } catch (RuntimeException invalid) {
       throw new IllegalStateException(INVALID_PUBLIC_RESPONSE + " " + API_RESPONSE_ERROR, invalid);
