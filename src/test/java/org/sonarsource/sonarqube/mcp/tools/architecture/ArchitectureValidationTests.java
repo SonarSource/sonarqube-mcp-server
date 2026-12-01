@@ -72,9 +72,15 @@ class ArchitectureValidationTests {
     var groups = perspective.getAsJsonArray("groups");
     var patterns = new JsonArray();
     groups.get(0).getAsJsonObject().add("patterns", patterns);
-    for (var invalid : List.of("", "  ", " app", "app*core", "app***", "src/main/**")) {
+    for (var invalid : List.of("", "  ", " app", "app*core", "app***", "src/main/**", "1com.foo", "app::pkg", "module:*:type", "app:pkg.", "<unclosed", "pkg.1name")) {
       patterns.add(invalid);
       assertThat(IntendedModels.invalidReason(IntendedModels.parse(models.toString()))).contains("Invalid namespace pattern");
+      patterns.remove(0);
+    }
+    for (var valid : List.of("com.foo.Bar", "module:com.foo.*", "one.two:sub-mod:pkg-name.Inner", "<global namespace>",
+      "module:<node.with:punctuation>.Child", "pkg.1*", "1name**", "**")) {
+      patterns.add(valid);
+      assertThat(IntendedModels.invalidReason(IntendedModels.parse(models.toString()))).as(valid).isNull();
       patterns.remove(0);
     }
     patterns.add("module:org.example.**");

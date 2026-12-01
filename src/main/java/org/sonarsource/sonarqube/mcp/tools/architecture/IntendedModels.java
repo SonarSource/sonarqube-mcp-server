@@ -70,13 +70,11 @@ final class IntendedModels {
   private static final int MAX_TEXT_LENGTH = 100_000;
   private static final Pattern GROUP_LABEL = Pattern.compile("[a-zA-Z0-9_.-]+");
   private static final Pattern GROUP_PATTERN = Pattern.compile("(?:[^\\s*][^*]*+\\*{0,2}|\\*{1,2})");
-  // NamespaceQualifiers syntax used by the Architecture validator, including module prefixes and special nodes.
-  private static final String GLOB_SEGMENT = "[a-zA-Z0-9_-]*\\*+[a-zA-Z0-9_-]*";
-  private static final Pattern NAMESPACE_PATTERN = Pattern.compile(
-    "(?:(?:[a-zA-Z_][a-zA-Z0-9_.-]*|" + GLOB_SEGMENT + "):)*+"
-      + "(?:[a-zA-Z_][a-zA-Z0-9_-]*|" + GLOB_SEGMENT + "|<[^>]*>)"
-      + "(?:\\.(?:[a-zA-Z_]\\w*|\\w*\\*+\\w*))*+");
-  private static final Set<String> TYPES = Set.of("file", "namespace");
+  // GROUP_PATTERN has already restricted wildcards to the end, so module prefixes cannot contain them.
+  private static final Pattern NAMESPACE_ROOT = Pattern.compile("(?:[a-zA-Z_][\\w.-]*+:)*+(?:[\\w-]*\\*{1,2}|[a-zA-Z_][\\w-]*|<[^>]*>)");
+  private static final Pattern NAMESPACE_SUFFIX = Pattern.compile("(?:\\.(?:[a-zA-Z_]\\w*|\\w*\\*+\\w*))*+");
+  private static final String NAMESPACE = "namespace";
+  private static final Set<String> TYPES = Set.of("file", NAMESPACE);
   private static final Set<String> ENVELOPE_FIELDS = Set.of(MODELS_PROPERTY, "projectKey", "project", REVISION_PROPERTY, "message",
     PARTIAL_PROPERTY, "component", "depth", LANGUAGE_PROPERTY);
   private static final Set<String> PERSPECTIVE_FIELDS = Set.of("type", LANGUAGE_PROPERTY, LABEL_PROPERTY, DESCRIPTION_PROPERTY, GROUPS_PROPERTY, "constraints", PARTIAL_PROPERTY);
@@ -321,17 +319,8 @@ final class IntendedModels {
       if (!languages.add(language)) {
         problems.add("Only one perspective is allowed for language '" + language + "'.");
       }
-      if (model.type() == null || !TYPES.contains(model.type())) {
-        problems.add("Type '" + model.type() + LANGUAGE_SEPARATOR + language + " is not file or namespace.");
-      } else if ("namespace".equals(model.type()) && !Set.of("java", "cs").contains(language)) {
-        problems.add("Namespace perspectives are supported only for java and cs.");
-      }
-      checkLength(model.label(), "Perspective label", problems);
-      checkLength(model.description(), "Perspective description", problems);
-      if (model.label() != null && model.label().contains("/")) {
-        problems.add("Perspective label must not contain '/'.");
-      }
-      var perspective = new PerspectiveCheck(language, "namespace".equals(model.type()), problems);
+      checkPerspectiveMetadata(model, problems);
+      var perspective = new PerspectiveCheck(language, NAMESPACE.equals(model.type()), problems);
       perspective.checkGroups(nullToEmpty(model.groups()), "", 1);
       perspective.checkConstraints(nullToEmpty(model.constraints()));
       groupCount += perspective.groupCount;
@@ -343,6 +332,25 @@ final class IntendedModels {
       problems.add("The model has more than " + MAX_GROUPS + " groups.");
     }
     return problems;
+  }
+
+  private static void checkPerspectiveMetadata(IntendedArchitecture model, List<String> problems) {
+    var language = model.language();
+    if (model.type() == null || !TYPES.contains(model.type())) {
+      problems.add("Type '" + model.type() + LANGUAGE_SEPARATOR + language + " is not file or namespace.");
+    } else if (NAMESPACE.equals(model.type()) && !Set.of("java", "cs").contains(language)) {
+      problems.add("Namespace perspectives are supported only for java and cs.");
+    }
+    checkLength(model.label(), "Perspective label", problems);
+    checkLength(model.description(), "Perspective description", problems);
+    if (model.label() != null && model.label().contains("/")) {
+      problems.add("Perspective label must not contain '/'.");
+    }
+  }
+
+  private static boolean isNamespacePattern(String pattern) {
+    var root = NAMESPACE_ROOT.matcher(pattern);
+    return root.lookingAt() && NAMESPACE_SUFFIX.matcher(pattern).region(root.end(), pattern.length()).matches();
   }
 
   private static void checkLength(@Nullable String value, String field, List<String> problems) {
@@ -378,7 +386,7 @@ final class IntendedModels {
         if (!GROUP_LABEL.matcher(label).matches() || label.endsWith(".") || label.contains("..")) {
           problems.add("Group label '" + label + "' must use letters, digits, '_', '-' or '.', without consecutive or trailing dots.");
         }
-        var key = parent.isEmpty() ? label : parent + "/" + label;
+        var key = parent.isEmpty() ? label : (parent + "/" + label);
         if (parentByKey.putIfAbsent(key, parent) != null) {
           problems.add("Group '" + key + LANGUAGE_SEPARATOR + language + DUPLICATE_SUFFIX);
         }
@@ -394,8 +402,8 @@ final class IntendedModels {
 
     private void checkPattern(String groupKey, String pattern) {
       checkLength(pattern, "Group pattern", problems);
-      if (pattern.isBlank() || !GROUP_PATTERN.matcher(pattern).matches() || (namespace && !NAMESPACE_PATTERN.matcher(pattern).matches())) {
-        problems.add("Invalid " + (namespace ? "namespace " : "") + "pattern in group '" + groupKey + "' of " + language + ".");
+      if (pattern.isBlank() || !GROUP_PATTERN.matcher(pattern).matches() || (namespace && !isNamespacePattern(pattern))) {
+        problems.add("Invalid " + (namespace ? "namespace " : "") + "pattern in group '" + groupKey + LANGUAGE_SEPARATOR + language + ".");
       } else if (!patterns.add(pattern)) {
         problems.add("Pattern '" + pattern + LANGUAGE_SEPARATOR + language + DUPLICATE_SUFFIX);
       }

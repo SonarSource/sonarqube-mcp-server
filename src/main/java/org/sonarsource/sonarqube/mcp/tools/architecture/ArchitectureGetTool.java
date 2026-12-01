@@ -135,19 +135,13 @@ public class ArchitectureGetTool extends Tool {
     if (!FINDINGS.equals(target) && (parameters.get(TYPE_PROPERTY) != null || parameters.get(CATEGORY_PROPERTY) != null)) {
       throw new IllegalArgumentException("type and category are only used for findings.");
     }
-    if (SUMMARY.equals(target)) {
-      return summary(serverApi, projectKey, arguments, component, depth, language);
-    }
-    if (DIRECTIVES.equals(target)) {
-      return directives(serverApi, projectKey, arguments, component, depth, language);
-    }
-    if (FINDINGS.equals(target)) {
-      return findings(serverApi, projectKey, arguments, component, depth, language);
-    }
-    if (CURRENT.equals(target)) {
-      return readCurrent(serverApi, projectKey, component, depth, language, selection);
-    }
-    return intended(serverApi.architectureApi(), projectKey, ArchitectureProjectContext.projectId(serverApi, projectKey), component, depth, language);
+    return switch (target) {
+      case SUMMARY -> summary(serverApi, projectKey, arguments, component, depth, language);
+      case DIRECTIVES -> directives(serverApi, projectKey, arguments, component, depth, language);
+      case FINDINGS -> findings(serverApi, projectKey, arguments, component, depth, language);
+      case CURRENT -> readCurrent(serverApi, projectKey, component, depth, language, selection);
+      default -> intended(serverApi.architectureApi(), projectKey, ArchitectureProjectContext.projectId(serverApi, projectKey), component, depth, language);
+    };
   }
 
   private static Result summary(ServerApi serverApi, String projectKey, Arguments arguments, @Nullable String component, @Nullable Integer depth, @Nullable String language) {
@@ -383,7 +377,7 @@ public class ArchitectureGetTool extends Tool {
         + " with target intended and without component to list the group keys.");
     }
     var invalidReason = IntendedModels.invalidReason(stored);
-    var warning = invalidReason == null ? null : "Correct the stored intended architecture before saving:\n" + invalidReason;
+    var warning = invalidReason == null ? null : ("Correct the stored intended architecture before saving:\n" + invalidReason);
     return Result.success(new ArchitectureGetIntendedToolResponse(projectKey, revision, component, depth, views, partial ? true : null, warning));
   }
 

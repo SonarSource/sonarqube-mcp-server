@@ -43,7 +43,8 @@ public class ArchitectureSetTool extends Tool {
     Intended: full response or perspectives array; an empty complete model deletes it.
     Perspective: {type: file|namespace, language: java|cs|js|ts|py, label?, description?, groups, constraints: [{from,to}]}.
     One perspective per language; namespace is for java and cs. Perspective labels cannot contain /.
-    Group: {label (unique among siblings; ASCII letters, digits, dots, underscores and hyphens), patterns?: [string], groups?, interface?, interfaceAccess?, description?, patternId?: uuid}.
+    Group: {label, patterns?: [string], groups?, interface?, interfaceAccess?, description?, patternId?: uuid}.
+    Sibling labels must be unique. Use ASCII letters, digits, underscores, hyphens and dots. Dots cannot be trailing or doubled.
     Constraints connect distinct sibling paths, without reverse pairs or imported descendants.
     """;
   private static final String DIRECTIVE_MODEL_DESCRIPTION = """

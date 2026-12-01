@@ -180,6 +180,7 @@ class ArchitectureSetToolTests {
     var properties = (Map<String, Map<String, Object>>) tool.inputSchema().get("properties");
     assertThat(properties.get("target")).containsEntry("enum", List.of("intended", "directives"));
     assertThat(properties.get("model")).containsEntry("type", "string");
+    assertThat(properties.get("model").get("description").toString()).contains("Dots cannot be trailing or doubled");
     assertThat(tool.inputSchema()).containsEntry("required", List.of("projectKey", "target", "model", "dryRun"));
   }
 
