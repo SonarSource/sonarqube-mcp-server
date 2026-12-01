@@ -31,7 +31,7 @@ jobs:
 
       - uses: SonarSource/mise-action-wrapper@65aa289d3f408f4999d13a52a14cde4f54b48442 # 2.0.0
         with:
-          version: 2026.6.1
+          version: 2026.11.14
 
       - id: build-step
         uses: SonarSource/ci-github-actions/build-gradle@62463382a24f2004ffa20adbe9985f6459e031e6 # 2.3.0
@@ -62,7 +62,7 @@ jobs:
 
       - uses: SonarSource/mise-action-wrapper@65aa289d3f408f4999d13a52a14cde4f54b48442 # 2.0.0
         with:
-          version: 2026.6.1
+          version: 2026.11.14
 
       - name: Vault (SonarCloud IT token)
         id: vault_it_token
