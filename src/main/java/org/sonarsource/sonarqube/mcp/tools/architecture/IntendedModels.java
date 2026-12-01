@@ -348,11 +348,6 @@ final class IntendedModels {
     }
   }
 
-  private static boolean isNamespacePattern(String pattern) {
-    var root = NAMESPACE_ROOT.matcher(pattern);
-    return root.lookingAt() && NAMESPACE_SUFFIX.matcher(pattern).region(root.end(), pattern.length()).matches();
-  }
-
   private static void checkLength(@Nullable String value, String field, List<String> problems) {
     if (value != null && value.length() > MAX_TEXT_LENGTH) {
       problems.add(field + " exceeds " + MAX_TEXT_LENGTH + " characters.");
@@ -407,6 +402,11 @@ final class IntendedModels {
       } else if (!patterns.add(pattern)) {
         problems.add("Pattern '" + pattern + LANGUAGE_SEPARATOR + language + DUPLICATE_SUFFIX);
       }
+    }
+
+    private static boolean isNamespacePattern(String pattern) {
+      var root = NAMESPACE_ROOT.matcher(pattern);
+      return root.lookingAt() && NAMESPACE_SUFFIX.matcher(pattern).region(root.end(), pattern.length()).matches();
     }
 
     private void checkConstraints(List<IntendedArchitecture.Constraint> constraints) {
