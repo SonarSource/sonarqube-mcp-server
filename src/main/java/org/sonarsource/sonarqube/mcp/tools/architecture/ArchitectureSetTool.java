@@ -39,6 +39,21 @@ public class ArchitectureSetTool extends Tool {
 
   private static final ToolAvailability REGISTRATION_AVAILABILITY = ToolAvailability.inCategory(ToolCategory.ARCHITECTURE).requires(ToolCapabilities::architecture);
 
+  private static final String INTENDED_MODEL_DESCRIPTION = """
+    Intended: full response or perspectives array; an empty complete model deletes it.
+    Perspective: {type: file|namespace, language: java|cs|js|ts|py, label?, description?, groups, constraints: [{from,to}]}.
+    One perspective per language; namespace is for java and cs. Perspective labels cannot contain /.
+    Group: {label (unique among siblings; ASCII letters, digits, dots, underscores and hyphens), patterns?: [string], groups?, interface?, interfaceAccess?, description?, patternId?: uuid}.
+    Constraints connect distinct sibling paths, without reverse pairs or imported descendants.
+    """;
+  private static final String DIRECTIVE_MODEL_DESCRIPTION = """
+    Directives: {create: [directives], update: [{id, ...changed directive fields}], delete: [{id}]}; updates are flat objects.
+    Directive: type REMOVE_EDGE|RENAME_NODE|MOVE_NODE, ecosystem java|cs|js|ts|py, graphType file_graph|namespace_graph,
+    fromNodeKey/toNodeKey from architecture_get current.
+    toNodeKey for MOVE_NODE: existing destination container; for RENAME_NODE: new complete key.
+    graphPerspective defaults to default_perspective, optional description.
+    """;
+
   private final ServerApiProvider serverApiProvider;
   private final CurrentGraphReads currentReads;
   @Nullable
@@ -56,12 +71,7 @@ public class ArchitectureSetTool extends Tool {
       .setDescription("Replace intended architecture (omitted content is removed), or create, update or delete explicit project directives.")
       .addProjectKeyProperty(ToolParameters.PROJECT_KEY, configuredProjectKey)
       .addRequiredEnumProperty("target", new String[] {"intended", ArchitectureGetTool.DIRECTIVES}, "intended: replace model; directives: explicit CRUD operations.")
-      .addRequiredStringProperty(MODEL_PROPERTY, "Intended: full response or models array; an empty complete model deletes it. Directives: "
-        + "{create: [directives], update: [{id, ...changed directive fields}], delete: [{id}]}; updates are flat objects. "
-        + "Directive: type REMOVE_EDGE|RENAME_NODE|MOVE_NODE, ecosystem java|cs|js|ts|py, "
-        + "graphType file_graph|namespace_graph, fromNodeKey/toNodeKey from architecture_get current. "
-        + "toNodeKey for MOVE_NODE: existing destination container; for RENAME_NODE: new complete key. "
-        + "graphPerspective defaults to default_perspective, optional description.")
+      .addRequiredStringProperty(MODEL_PROPERTY, INTENDED_MODEL_DESCRIPTION + DIRECTIVE_MODEL_DESCRIPTION)
       .addRequiredBooleanProperty(DRY_RUN_PROPERTY, "true to only validate and list the changes, false to write them.")
       .addStringProperty(REVISION_PROPERTY, "Revision from architecture_get intended; defaults to the model response revision. "
         + "Required to clear the whole model; a mismatch prevents writing.")
@@ -101,7 +111,7 @@ public class ArchitectureSetTool extends Tool {
     var revision = revision(arguments, model);
     var invalidReason = IntendedModels.invalidReason(next);
     if (invalidReason != null) {
-      throw new IllegalArgumentException(invalidReason);
+      throw new IllegalArgumentException("The model is invalid, so nothing was changed:\n" + invalidReason);
     }
     var serverApi = serverApiProvider.get(arguments.getOptionalString(ToolParameters.ORGANIZATION));
     var projectId = ArchitectureProjectContext.projectId(serverApi, projectKey);
