@@ -279,6 +279,19 @@ class ArchitectureGetIntendedToolTests {
     assertThat(harness.getMockSonarQubeServer().getReceivedBodies("DELETE", "/architecture/")).isEmpty();
   }
 
+  @SonarQubeMcpServerTest
+  void it_should_report_ambiguous_duplicate_siblings_in_a_stored_model(SonarQubeMcpServerTestHarness harness) {
+    stubMainBranch(harness);
+    var model = """
+      [{"type":"file","language":"java","groups":[{"label":"UI"},{"label":"UI"}],"constraints":[]}]
+      """;
+    harness.getMockSonarQubeServer().stubFor(get(CLOUD_INTENDED).willReturn(okJson(intendedArchitectures(model))));
+    var result = harness.newClient(CLOUD_ENV).callTool(ArchitectureGetTool.TOOL_NAME,
+      Map.of("target", "intended", "projectKey", "my_project", "component", "UI"));
+    assertThat(result.isError()).isTrue();
+    assertThat(textOf(result)).contains("Group key 'UI' matches multiple groups. Read the complete intended model");
+  }
+
   private static void assertViewEquals(McpSchema.CallToolResult result, String expected) {
     var json = com.google.gson.JsonParser.parseString(((McpSchema.TextContent) result.content().getFirst()).text()).getAsJsonObject();
     assertThat(json.remove("revision").getAsString()).isNotBlank();

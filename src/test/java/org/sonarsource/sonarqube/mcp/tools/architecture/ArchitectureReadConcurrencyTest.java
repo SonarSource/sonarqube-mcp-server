@@ -383,7 +383,7 @@ class ArchitectureReadConcurrencyTest {
 
   private static Tool.Arguments multilingualDryRunArguments() {
     var models = List.of("java", "cs", "js", "ts", "py").stream()
-      .map(language -> "{\"type\":\"namespace\",\"language\":\"" + language
+      .map(language -> "{\"type\":\"file\",\"language\":\"" + language
         + "\",\"groups\":[{\"label\":\"App\",\"patterns\":[\"app:**\"]}],\"constraints\":[]}")
       .collect(Collectors.joining(",", "[", "]"));
     return new Tool.Arguments(Map.of("target", "intended", "projectKey", "project", "dryRun", true, "model", models), Map.of());
