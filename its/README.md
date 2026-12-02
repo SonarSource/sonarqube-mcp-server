@@ -107,3 +107,13 @@ The fixture creates a local Git repository in the test's temporary directory.
 ```bash
 ./gradlew :its:integrationTest --tests '*StagingSourceITest'
 ```
+
+## Issue triage against Staging
+
+`StagingIssueTriageITest` finds the known Java issue in the run's project,
+accepts and reopens it through MCP, and verifies each state through MCP search.
+The test user needs permission to administer issues in its project.
+
+```bash
+./gradlew :its:integrationTest --tests '*StagingIssueTriageITest'
+```
