@@ -147,3 +147,14 @@ advanced analysis through the packaged MCP server.
 ```bash
 ./gradlew :its:integrationTest --tests '*StagingVortexITest'
 ```
+
+## Vortex architecture reads against Staging
+
+`StagingVortexArchitectureITest` publishes an analyzed Java dependency and
+sets the intended dependency in the private test project. It reads the
+current navigation map and intended constraint through the native Vortex
+server proxied by the packaged MCP server.
+
+```bash
+./gradlew :its:integrationTest --tests '*StagingVortexArchitectureITest'
+```
