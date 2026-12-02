@@ -160,3 +160,14 @@ permission to edit the project's architecture.
 ```bash
 ./gradlew :its:integrationTest --tests '*StagingArchitectureWritesITest'
 ```
+
+## Architecture findings against Staging
+
+`StagingArchitectureFindingsITest` writes an intended model whose allowance
+runs in the opposite direction of the fixture's Java dependency. It analyzes
+the project again and checks that MCP reports the relationship deviation
+and counts it in the Java architecture summary.
+
+```bash
+./gradlew :its:integrationTest --tests '*StagingArchitectureFindingsITest'
+```
