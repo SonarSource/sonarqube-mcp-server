@@ -79,8 +79,6 @@ final class LocalSonarQubeServer implements AutoCloseable {
       .withTmpFs(Map.of("/opt/sonarqube/data", "rw,size=1g,uid=1000,gid=0"))
       .withEnv("SONAR_ES_BOOTSTRAP_CHECKS_DISABLE", "true")
       .withEnv("SONAR_TELEMETRY_ENABLE", "false")
-      // The MCP ping uses an anonymous request. Admin endpoints still enforce their permissions.
-      .withEnv("SONAR_FORCEAUTHENTICATION", "false")
       // Web status turns UP before the Compute Engine starts; health and log checks need both.
       .waitingFor(new WaitAllStrategy()
         .withStrategy(Wait.forHttp("/api/system/status").forStatusCode(200)
