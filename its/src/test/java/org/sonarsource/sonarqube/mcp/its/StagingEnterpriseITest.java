@@ -26,19 +26,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 class StagingEnterpriseITest {
 
-  private static final String ENTERPRISE_KEY = "sonarlint-it-tests-enterprise";
-
   @Test
   void should_discover_the_enterprise_and_search_its_portfolios(@TempDir Path storage) {
     try (var client = SonarCloudStagingTestClient.start(storage, "portfolios", true)) {
-      var response = client.call("list_enterprises", Map.of("enterpriseKey", ENTERPRISE_KEY));
-      var enterprises = response.getAsJsonArray("enterprises");
-      assertThat(enterprises).hasSize(1);
+      var enterprises = client.call("list_enterprises", Map.of()).getAsJsonArray("enterprises");
+      assertThat(enterprises).isNotEmpty();
       var enterprise = enterprises.get(0).getAsJsonObject();
-      assertThat(enterprise.get("key").getAsString()).isEqualTo(ENTERPRISE_KEY);
-      assertThat(enterprise.get("name").getAsString()).isNotBlank();
+      var enterpriseKey = enterprise.get("key").getAsString();
       var enterpriseId = enterprise.get("id").getAsString();
+      assertThat(enterpriseKey).isNotBlank();
       assertThat(enterpriseId).isNotBlank();
+      assertThat(enterprise.get("name").getAsString()).isNotBlank();
+
+      var selected = client.call("list_enterprises", Map.of("enterpriseKey", enterpriseKey));
+      assertThat(selected.getAsJsonArray("enterprises")).singleElement().satisfies(result ->
+        assertThat(result.getAsJsonObject().get("id").getAsString()).isEqualTo(enterpriseId));
 
       var search = client.call("list_portfolios", Map.of(
         "enterpriseId", enterpriseId, "q", UUID.randomUUID().toString(), "pageIndex", 1, "pageSize", 3));
