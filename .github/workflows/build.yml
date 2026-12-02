@@ -55,6 +55,8 @@ jobs:
             test_class: StdioTransportITest
           - name: HTTP
             test_class: HttpTransportITest
+          - name: Staging Catalog
+            test_class: StagingCatalogITest
           - name: ProxiedServer
             test_class: ProxiedServerITest
     steps:

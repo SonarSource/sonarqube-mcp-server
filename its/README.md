@@ -71,3 +71,14 @@ The OAuth container uses placeholder exchange-client credentials because discove
 legacy requests do not use token exchange. These tests do not validate live OAuth login,
 JWT verification, or token exchange; those flows have separate mocked unit coverage.
 All live Cloud requests in this class are reads against Staging.
+
+## Catalog tools against Staging
+
+`StagingCatalogITest` launches the current MCP JAR over stdio and calls
+`list_languages`, `search_metrics`, `show_rule`, and `list_quality_gates` against
+SonarQube Cloud EU Staging. Use the same `SONARCLOUD_IT_TOKEN` as the HTTP tests.
+The catalog tests do not create projects or need Docker.
+
+```bash
+./gradlew :its:integrationTest --tests '*StagingCatalogITest'
+```
