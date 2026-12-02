@@ -384,7 +384,7 @@ public class ArchitectureGetTool extends Tool {
         if (limit == minimum) {
           // The request path contains only backend scope, enum filters and pagination.
           var path = page.requestPath();
-          var recovery = path.length() <= 4096 ? "GET " + path : "the public project-findings API with the same scope, filters and pagination";
+          var recovery = path.length() <= 4096 ? ("GET " + path) : "the public project-findings API with the same scope, filters and pagination";
           return Result.failure("The findings exceed the 64 KiB response limit. Read the complete page using " + recovery + ".");
         }
         limit = Math.max(minimum, limit / 2);

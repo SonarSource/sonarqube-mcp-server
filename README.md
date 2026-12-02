@@ -1486,7 +1486,7 @@ The feature flag is checked at startup in stdio mode. Over HTTP/HTTPS, add `agen
   - `pageIndex` - Directives, findings or current from/to queries: 1-based page index (default: 1) - _Integer_
   - `pageSize` - Current from/to: default/maximum 20. Directives/findings: default/maximum 50; findings accept 0 to count only - _Integer_
 
-- **architecture_set** - Replace the whole intended architecture or create, update and delete project directives. Available on supported Cloud and Server builds when writes are enabled.
+- **architecture_set** - Replace the whole intended architecture or create, update and delete project directives. Requires writes to be enabled.
   - `target` - `intended` or `directives` - _Required Enum_
   - `projectKey` - The project key - _Required String_ _(Ignored when `SONARQUBE_PROJECT_KEY` is defined)_
   - `organization` - SonarQube Cloud organization key when none is configured - _Optional String, Cloud only_

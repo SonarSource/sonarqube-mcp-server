@@ -470,7 +470,8 @@ public class ArchitectureApi {
       }
     }
     var skipped = page.findings().size() - findings.size();
-    return new FindingPage(List.copyOf(findings), page.page(), skipped == 0 ? null : skipped, helper.isSonarQubeCloud() ? path : SERVER_API_PREFIX + path);
+    var requestPath = helper.isSonarQubeCloud() ? path : (SERVER_API_PREFIX + path);
+    return new FindingPage(List.copyOf(findings), page.page(), skipped == 0 ? null : skipped, requestPath);
   }
 
   private record FindingPageResponse(List<ProjectFinding> findings, DirectivePageInfo page) {
