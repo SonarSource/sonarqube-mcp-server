@@ -42,6 +42,7 @@ import org.sonarsource.sonarqube.mcp.client.ManagedStdioClientTransport;
 import org.sonarsource.sonarqube.mcp.transport.McpJsonMappers;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.containers.wait.strategy.Wait;
+import org.testcontainers.containers.wait.strategy.WaitAllStrategy;
 import org.testcontainers.utility.DockerImageName;
 
 import static java.util.Map.entry;
@@ -80,8 +81,11 @@ final class LocalSonarQubeServer implements AutoCloseable {
       .withEnv("SONAR_TELEMETRY_ENABLE", "false")
       // The MCP ping uses an anonymous request. Admin endpoints still enforce their permissions.
       .withEnv("SONAR_FORCEAUTHENTICATION", "false")
-      .waitingFor(Wait.forHttp("/api/system/status").forStatusCode(200)
-        .withReadTimeout(Duration.ofSeconds(5)).forResponsePredicate(LocalSonarQubeServer::isUp)
+      // Web status turns UP before the Compute Engine starts; health and log checks need both.
+      .waitingFor(new WaitAllStrategy()
+        .withStrategy(Wait.forHttp("/api/system/status").forStatusCode(200)
+          .withReadTimeout(Duration.ofSeconds(5)).forResponsePredicate(LocalSonarQubeServer::isUp))
+        .withStrategy(Wait.forLogMessage(".*SonarQube is operational.*", 1))
         .withStartupTimeout(Duration.ofMinutes(3)));
 
     try {
