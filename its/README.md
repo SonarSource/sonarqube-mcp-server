@@ -149,3 +149,14 @@ then reads the current graph and summary through MCP.
 ```bash
 ./gradlew :its:integrationTest --tests '*StagingArchitectureITest'
 ```
+
+## Architecture writes against Staging
+
+`StagingArchitectureWritesITest` creates, replaces, reads back, and clears an
+intended architecture model. It also creates, updates, and deletes a directive
+for a real dependency in the disposable project. The staging test user needs
+permission to edit the project's architecture.
+
+```bash
+./gradlew :its:integrationTest --tests '*StagingArchitectureWritesITest'
+```

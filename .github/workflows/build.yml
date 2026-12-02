@@ -70,6 +70,8 @@ jobs:
             test_class: StagingDuplicationITest
           - name: Staging Architecture
             test_class: StagingArchitectureITest
+          - name: Staging Architecture Writes
+            test_class: StagingArchitectureWritesITest
           - name: ProxiedServer
             test_class: ProxiedServerITest
     steps:
