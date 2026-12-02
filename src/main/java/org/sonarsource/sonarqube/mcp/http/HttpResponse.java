@@ -38,6 +38,10 @@ class HttpResponse implements HttpClient.Response {
 
   @Override
   public String bodyAsString() {
+    var body = response.getBody();
+    if (body != null && body.isText()) {
+      return body.getBodyText();
+    }
     var bytes = response.getBodyBytes();
     if (bytes != null) {
       var contentType = response.getContentType();

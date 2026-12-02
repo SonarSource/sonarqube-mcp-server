@@ -69,9 +69,11 @@ class HttpResponseTests {
   @Test
   void it_should_preserve_text_backed_body() {
     var response = SimpleHttpResponse.create(200);
-    response.setBody(UNICODE_JSON, ContentType.create("application/json"));
+    var longUnicode = UNICODE_JSON.repeat(40);
+    response.setBody(longUnicode, ContentType.create("application/json"));
+    assertThat(response.getBody().isText()).isTrue();
 
-    assertThat(new HttpResponse(REQUEST_URL, response).bodyAsString()).isEqualTo(UNICODE_JSON);
+    assertThat(new HttpResponse(REQUEST_URL, response).bodyAsString()).isEqualTo(longUnicode);
   }
 
   @Test
