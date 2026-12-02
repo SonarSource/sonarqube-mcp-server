@@ -137,14 +137,23 @@ jobs:
           from xml.etree import ElementTree
 
           totals = dict.fromkeys(("tests", "failures", "errors", "skipped"), 0)
-          for report in Path("its/build/test-results/integrationTest").glob("TEST-*.xml"):
+          reports = sorted(Path("its/build/test-results/integrationTest").glob("TEST-*.xml"))
+          failed = []
+          for report in reports:
               root = ElementTree.parse(report).getroot()
               for key in totals:
                   count = root.attrib.get(key, "")
                   if not re.fullmatch(r"[0-9]{1,8}", count):
                       raise SystemExit("Integration test report contains an invalid count.")
                   totals[key] += int(count)
-          summary = json.dumps(totals)
+              # Publish only identifier-shaped test names; display names can embed live data.
+              for case in root.iter("testcase"):
+                  if case.find("failure") is None and case.find("error") is None:
+                      continue
+                  name = case.attrib.get("classname", "").rsplit(".", 1)[-1] + "." + case.attrib.get("name", "")
+                  failed.append(name if re.fullmatch(r"[A-Za-z0-9_$]{1,100}\.[A-Za-z0-9_$]{1,100}(\(\))?", name) else "[withheld]")
+          # No reports means Gradle failed before any test ran, for example during compilation.
+          summary = json.dumps({"reports": len(reports), **totals, "failed": failed})
           print(summary)
           Path(os.environ["RUNNER_TEMP"], "integration-summary.json").write_text(summary + "\n")
           PYTHON
