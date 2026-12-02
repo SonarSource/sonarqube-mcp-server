@@ -28,6 +28,10 @@ import org.testcontainers.utility.MountableFile;
  */
 class McpServerTestContainers {
 
+  static final String SONAR_CLOUD_URL = "https://sc-staging.io";
+  static final String SONAR_CLOUD_API_URL = "https://api.sc-staging.io";
+  static final String SONAR_CLOUD_ORGANIZATION = "sonarlint-it";
+
   private static final String BASE_IMAGE = "eclipse-temurin:21-jre-alpine";
   private static final String JAR_PATH_PROPERTY = "sonarqube.mcp.jar.path";
   private static final String TOKEN_ENV_VAR = "SONARCLOUD_IT_TOKEN";
@@ -73,9 +77,9 @@ class McpServerTestContainers {
     private ContainerBuilder() {
       envVars.put("STORAGE_PATH", "/app/storage");
       envVars.put("SONARQUBE_TOKEN", getSonarCloudToken());
-      envVars.put("SONARQUBE_ORG", "sonarlint-it");
-      envVars.put("SONARQUBE_URL", "https://sc-staging.io");
-      envVars.put("SONARQUBE_CLOUD_API_URL", "https://api.sc-staging.io");
+      envVars.put("SONARQUBE_ORG", SONAR_CLOUD_ORGANIZATION);
+      envVars.put("SONARQUBE_URL", SONAR_CLOUD_URL);
+      envVars.put("SONARQUBE_CLOUD_API_URL", SONAR_CLOUD_API_URL);
       envVars.put("SONARQUBE_IS_CLOUD", "true");
       envVars.put("TELEMETRY_DISABLED", "true");
     }
