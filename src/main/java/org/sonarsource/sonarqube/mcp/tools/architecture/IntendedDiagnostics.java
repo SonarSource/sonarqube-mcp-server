@@ -79,7 +79,7 @@ final class IntendedDiagnostics {
 
   private static String unavailable(String language, @Nullable String reason) {
     return language + ": pattern and physical hierarchy checks unavailable; no complete discovery graph was read"
-      + ((reason == null || reason.isBlank()) ? "" : " (%s)".formatted(reason)) + ". Structural validation still applies.";
+      + ((reason == null || reason.isBlank()) ? "" : " (%s)".formatted(reason)) + ".";
   }
 
   static List<String> inspect(List<IntendedArchitecture> models, StructureGraph graph) {

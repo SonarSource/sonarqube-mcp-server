@@ -110,7 +110,7 @@ class IntendedDiagnosticsTests {
 
     var warnings = IntendedDiagnostics.inspect(api, "project", models, new CurrentGraphReads());
 
-    assertThat(warnings.getFirst()).contains("ts: pattern and physical hierarchy checks unavailable", backendReason, "Structural validation still applies");
+    assertThat(warnings.getFirst()).contains("ts: pattern and physical hierarchy checks unavailable", backendReason);
     assertThat(warnings.stream().filter(warning -> warning.contains("names a container"))).hasSize(10);
     assertThat(warnings.getLast()).isEqualTo("3 additional discovery warning(s) omitted.");
     assertThat(warnings).hasSize(12);
@@ -133,7 +133,7 @@ class IntendedDiagnosticsTests {
     var warnings = IntendedDiagnostics.inspect(api, "project", IntendedModels.parse(MODEL), new CurrentGraphReads());
 
     assertThat(warnings).containsExactly(
-      "java: pattern and physical hierarchy checks unavailable; no complete discovery graph was read. Structural validation still applies.");
+      "java: pattern and physical hierarchy checks unavailable; no complete discovery graph was read.");
   }
 
   @Test
