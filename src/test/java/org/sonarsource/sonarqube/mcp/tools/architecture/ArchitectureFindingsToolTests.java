@@ -21,6 +21,8 @@ import com.google.gson.JsonParser;
 import com.google.gson.JsonNull;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -203,8 +205,8 @@ class ArchitectureFindingsToolTests {
   }
 
   @ParameterizedTest
-  @CsvSource({"findings,category,FLAW", "findings,type,other", "findings,findingId,old-id", "findings,component,app",
-    "findings,directiveId,id", "current,category,flaw", "intended,type,tangle", "directives,type,tangle"})
+  @CsvSource({"findings,category,FLAW", "findings,type,other", "findings,findingId,old-id", "findings,depth,1",
+    "findings,from,app", "findings,to,app", "findings,directiveId,id", "current,category,flaw", "intended,type,tangle", "directives,type,tangle"})
   void it_should_reject_invalid_arguments_before_reading(String target, String name, String value) {
     var arguments = new HashMap<String, Object>(Map.of("target", target, "projectKey", "my_project", name, value));
     var result = harness.newClient(CLOUD_ENV).callTool(ArchitectureGetTool.TOOL_NAME, arguments);
@@ -398,14 +400,14 @@ class ArchitectureFindingsToolTests {
   }
 
   @ParameterizedTest
-  @CsvSource({"pageIndex,0", "pageIndex,-1", "pageSize,-1", "pageSize,1001"})
-  void it_should_reject_out_of_range_pagination(String name, int value) {
+  @CsvSource({"pageIndex,0,minimum value of 1", "pageIndex,-1,minimum value of 1", "pageSize,-1,minimum value of 0", "pageSize,51,maximum value of 50"})
+  void it_should_reject_out_of_range_pagination(String name, int value, String bound) {
     var client = harness.newClient(CLOUD_ENV);
     var orgRequests = harness.getMockSonarQubeServer().getReceivedBodies("GET", "/organizations/organizations").size();
     var result = client.callTool(ArchitectureGetTool.TOOL_NAME,
       Map.of("target", "findings", "projectKey", "missing-project", name, value));
     assertThat(result.isError()).isTrue();
-    assertThat(textOf(result)).contains("input validation failed");
+    assertThat(textOf(result)).contains("/" + name, bound);
     assertThat(harness.getMockSonarQubeServer().getReceivedBodies("GET", "/organizations/organizations")).hasSize(orgRequests);
     assertThat(harness.getMockSonarQubeServer().getReceivedBodies("GET", "/api/project_branches/list")).isEmpty();
     assertThat(harness.getMockSonarQubeServer().getReceivedBodies("GET", PATH)).isEmpty();
@@ -545,6 +547,61 @@ class ArchitectureFindingsToolTests {
     assertThat(textOf(result)).contains("selected branch", "has not been analyzed");
     assertThat(harness.getMockSonarQubeServer().getReceivedBodies("GET", PATH)).isEmpty();
     assertThat(harness.getMockSonarQubeServer().getReceivedBodies("GET", ArchitectureApi.SERVER_API_PREFIX + PATH)).isEmpty();
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {true, false})
+  void it_should_cap_finding_lists_including_matching_selectors(boolean cloud) {
+    stubMainBranch(harness);
+    var files = IntStream.range(0, 12).mapToObj(i -> "\"src/F" + i + ".java\"").collect(Collectors.joining(","));
+    var keys = IntStream.range(0, 12).mapToObj(i -> "\"node-" + i + "\"").collect(Collectors.joining(","));
+    var structural = "{\"type\":\"structuralDeviation\",\"category\":\"deviation\",\"language\":\"java\",\"details\":"
+      + "{\"reason\":\"misplacedComponent\",\"nodeKey\":\" app:web\"},\"files\":[" + files + "]}";
+    var tangle = "{\"type\":\"tangle\",\"category\":\"flaw\",\"language\":\"java\",\"details\":{\"nodeKeys\":[" + keys + "],\"nodeCount\":12},\"files\":[\"src/Tangle.java\"]}";
+    var relationship = "{\"type\":\"relationshipDeviation\",\"category\":\"deviation\",\"language\":\"java\",\"details\":"
+      + "{\"reason\":\"disallowedDependency\",\"fromNodeKey\":\" app:web\",\"toNodeKey\":\"app:db \"},\"files\":[" + files + "]}";
+    var assertion = ASSERTION.replace("app:web", " app:web").replace("app:db", "app:db ").replace("\"src/App.java\"", files);
+    var path = (cloud ? PATH + SCOPE : ArchitectureApi.SERVER_API_PREFIX + PATH + "?organizationId=" + ArchitectureApi.SERVER_ORGANIZATION_ID + "&branchId=" + MAIN_BRANCH_ID)
+      + "&pageIndex=1&pageSize=50";
+    harness.getMockSonarQubeServer().stubFor(get(path).willReturn(okJson(page(String.join(",", structural, tangle, relationship, assertion), 1, 50, 4))));
+    var client = harness.newClient(cloud ? CLOUD_ENV : Map.of());
+
+    var listed = client.callTool(ArchitectureGetTool.TOOL_NAME, Map.of("target", "findings", "projectKey", "my_project"));
+    assertThat(listed.isError()).isFalse();
+    var page = JsonParser.parseString(textOf(listed)).getAsJsonObject();
+    assertThat(page.get("truncated").getAsBoolean()).isTrue();
+    assertThat(page.get("message").getAsString()).contains("nextCursor");
+    var findings = page.getAsJsonArray("findings");
+    assertThat(findings.get(0).getAsJsonObject().getAsJsonArray("files")).hasSize(10);
+    assertThat(findings.get(0).getAsJsonObject().get("fileCount").getAsInt()).isEqualTo(12);
+    assertThat(findings.get(0).getAsJsonObject().get("filesTruncated").getAsBoolean()).isTrue();
+    var tangleDetails = findings.get(1).getAsJsonObject().getAsJsonObject("details");
+    assertThat(tangleDetails.getAsJsonArray("nodeKeys")).hasSize(10);
+    assertThat(tangleDetails.get("nodeKeyCount").getAsInt()).isEqualTo(12);
+    assertThat(tangleDetails.get("nodeKeysTruncated").getAsBoolean()).isTrue();
+
+    var byComponent = client.callTool(ArchitectureGetTool.TOOL_NAME,
+      Map.of("target", "findings", "projectKey", "my_project", "component", " app:web"));
+    var componentJson = JsonParser.parseString(textOf(byComponent)).getAsJsonObject();
+    assertThat(byComponent.isError()).isFalse();
+    assertThat(componentJson.get("truncated").getAsBoolean()).isTrue();
+    assertThat(componentJson.getAsJsonArray("findings")).hasSize(3);
+    componentJson.getAsJsonArray("findings").forEach(finding -> assertThat(finding.getAsJsonObject().getAsJsonArray("files")).hasSize(10));
+
+    var byDependency = client.callTool(ArchitectureGetTool.TOOL_NAME,
+      Map.of("target", "findings", "projectKey", "my_project", "from", " app:web", "to", "app:db "));
+    var dependencyJson = JsonParser.parseString(textOf(byDependency)).getAsJsonObject();
+    assertThat(byDependency.isError()).isFalse();
+    assertThat(dependencyJson.getAsJsonArray("findings")).hasSize(2);
+    assertThat(dependencyJson.getAsJsonArray("findings").get(0).getAsJsonObject().getAsJsonArray("files")).hasSize(10);
+    var assertionPreview = dependencyJson.getAsJsonArray("findings").get(1).getAsJsonObject();
+    var continued = client.callTool(ArchitectureGetTool.TOOL_NAME,
+      Map.of("target", "findings", "projectKey", "my_project", "cursor", assertionPreview.get("nextCursor").getAsString()));
+    assertThat(continued.isError()).as(textOf(continued)).isFalse();
+    var chunk = JsonParser.parseString(textOf(continued)).getAsJsonObject().getAsJsonArray("findings").get(0).getAsJsonObject();
+    assertThat(chunk.getAsJsonObject("details").get("assertionName").getAsString()).isEqualTo("no-web-to-db");
+    assertThat(chunk.get("fileOffset").getAsInt()).isEqualTo(10);
+    assertThat(chunk.getAsJsonArray("files")).hasSize(2);
   }
 
   private void stubEmptyPage(boolean cloud, int pageIndex, int pageSize, int total) {

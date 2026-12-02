@@ -324,12 +324,12 @@ class ArchitectureDirectivesToolTests {
   }
 
   @ParameterizedTest
-  @ValueSource(ints = {0, -1, 1001})
-  void it_should_refuse_invalid_page_sizes_before_discovery(int pageSize) {
+  @CsvSource({"0, page size must be between 1 and 50", "-1, /pageSize: must have a minimum value of 0", "1001, /pageSize: must have a maximum value of 50"})
+  void it_should_refuse_invalid_page_sizes_before_discovery(int pageSize, String error) {
     var result = harness.newClient(CLOUD_ENV).callTool(ArchitectureGetTool.TOOL_NAME,
       Map.of("target", "directives", "projectKey", "my_project", "pageSize", pageSize));
     assertThat(result.isError()).isTrue();
-    assertThat(textOf(result)).contains(pageSize == 0 ? "page size must be between 1 and 50" : "input validation failed");
+    assertThat(textOf(result)).contains(error);
     assertThat(harness.getMockSonarQubeServer().getReceivedBodies("GET", PATH)).isEmpty();
   }
 
@@ -860,7 +860,7 @@ class ArchitectureDirectivesToolTests {
     var result = client.callTool(ArchitectureGetTool.TOOL_NAME,
       Map.of("target", "directives", "projectKey", "my_project", "pageIndex", pageIndex, "pageSize", pageSize));
     assertThat(result.isError()).isTrue();
-    assertThat(textOf(result)).contains("between 1 and 50", "Restart at pageIndex=1");
+    assertThat(textOf(result)).contains("/pageSize", "maximum value of 50");
     assertThat(backend.getReceivedRequests()).hasSize(before);
   }
 
