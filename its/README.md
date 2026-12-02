@@ -146,6 +146,7 @@ and verifies file discovery and duplication details through MCP.
 `StagingPullRequestsITest` analyzes the main branch, a topic branch, and a
 pull request from two local Git branches. It verifies that MCP discovers the
 branch and pull request and returns the source from each analysis.
+It also verifies the pull request's evaluated quality gate and a measured condition.
 
 ```bash
 ./gradlew :its:integrationTest --tests '*StagingPullRequestsITest'

@@ -16,6 +16,7 @@
  */
 package org.sonarsource.sonarqube.mcp.its;
 
+import com.google.gson.JsonPrimitive;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.sonarsource.sonarqube.mcp.tools.branches.ListBranchesTool;
 import org.sonarsource.sonarqube.mcp.tools.pullrequests.ListPullRequestsTool;
+import org.sonarsource.sonarqube.mcp.tools.qualitygates.ProjectStatusTool;
 import org.sonarsource.sonarqube.mcp.tools.sources.GetRawSourceTool;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -41,7 +43,7 @@ class StagingPullRequestsITest {
   void should_discover_and_read_analyzed_branches_and_pull_requests(@TempDir Path workspace, @TempDir Path storage)
     throws IOException, InterruptedException {
     try (var project = SonarCloudStagingProject.createAnalyzed(workspace);
-      var client = SonarCloudStagingTestClient.start(storage, "projects,sources", true)) {
+      var client = SonarCloudStagingTestClient.start(storage, "projects,quality-gates,sources", true)) {
       project.analyzeBranch(workspace, BRANCH, sourceWithMarker(BRANCH_MARKER));
       project.analyzePullRequest(workspace, PR_BRANCH, PR_KEY, sourceWithMarker(PR_MARKER));
 
@@ -62,6 +64,7 @@ class StagingPullRequestsITest {
 
         assertRawSource(client, project.fileKey(), GetRawSourceTool.BRANCH_PROPERTY, BRANCH, BRANCH_MARKER);
         assertRawSource(client, project.fileKey(), GetRawSourceTool.PULL_REQUEST_PROPERTY, PR_KEY, PR_MARKER);
+        assertEvaluatedQualityGate(client, project.projectKey());
       });
     }
   }
@@ -71,6 +74,20 @@ class StagingPullRequestsITest {
     var response = client.call(GetRawSourceTool.TOOL_NAME, Map.of(GetRawSourceTool.KEY_PROPERTY, fileKey, contextProperty, context));
     assertThat(response.get("fileKey").getAsString()).isEqualTo(fileKey);
     assertThat(response.get("sourceCode").getAsString()).contains(marker);
+  }
+
+  private static void assertEvaluatedQualityGate(SonarCloudStagingTestClient client, String projectKey) {
+    var gate = client.call(ProjectStatusTool.TOOL_NAME, Map.of(
+      ProjectStatusTool.PROJECT_KEY_PROPERTY, projectKey, ProjectStatusTool.PULL_REQUEST_PROPERTY, PR_KEY));
+
+    assertThat(gate.get("status").getAsString()).isIn("OK", "ERROR");
+    assertThat(gate.getAsJsonArray("conditions")).anySatisfy(entry -> {
+      var condition = entry.getAsJsonObject();
+      assertThat(condition.get("metricKey").getAsString()).isNotBlank();
+      assertThat(condition.get("status").getAsString()).isIn("OK", "ERROR");
+      assertThat(condition.get("actualValue")).isInstanceOfSatisfying(JsonPrimitive.class,
+        actualValue -> assertThat(actualValue.getAsString()).isNotBlank());
+    });
   }
 
   private static String sourceWithMarker(String marker) {
