@@ -51,6 +51,7 @@ final class SonarCloudStagingProject implements AutoCloseable {
   private static final Path SAMPLE_PROJECT = Path.of("projects", "mcp-staging-java");
   private static final List<String> SAMPLE_FILES = List.of("pom.xml", FILE_PATH,
     "src/main/java/sample/DailyReport.java", "src/main/java/sample/WeeklyReport.java");
+  private static final Path DEPENDENCY_RISKS_SAMPLE = Path.of("projects", "mcp-staging-dependency-risks");
   private static final String PROJECTS_CREATE = "/api/projects/create";
   private static final String PROJECTS_DELETE = "/api/projects/delete";
   private static final String RENAME_MAIN_BRANCH = "/api/project_branches/rename";
@@ -70,15 +71,20 @@ final class SonarCloudStagingProject implements AutoCloseable {
   }
 
   static SonarCloudStagingProject create() throws IOException, InterruptedException {
-    return createWithWorkspace(null);
+    return createWithWorkspace(null, SAMPLE_PROJECT, SAMPLE_FILES);
   }
 
   static SonarCloudStagingProject createAnalyzed(Path workspace) throws IOException, InterruptedException {
-    return createWithWorkspace(workspace);
+    return createWithWorkspace(workspace, SAMPLE_PROJECT, SAMPLE_FILES);
   }
 
-  private static SonarCloudStagingProject createWithWorkspace(@Nullable Path workspace) throws IOException, InterruptedException {
-    var project = new SonarCloudStagingProject(workspace == null ? null : prepareGitWorkspace(workspace));
+  static SonarCloudStagingProject createAnalyzedWithDependencyRisks(Path workspace) throws IOException, InterruptedException {
+    return createWithWorkspace(workspace, DEPENDENCY_RISKS_SAMPLE, List.of("pom.xml", FILE_PATH));
+  }
+
+  private static SonarCloudStagingProject createWithWorkspace(@Nullable Path workspace, Path sampleProject, List<String> sampleFiles)
+    throws IOException, InterruptedException {
+    var project = new SonarCloudStagingProject(workspace == null ? null : prepareGitWorkspace(workspace, sampleProject, sampleFiles));
     try {
       project.provision();
       if (workspace != null) {
@@ -127,11 +133,11 @@ final class SonarCloudStagingProject implements AutoCloseable {
     commit(workspace, "Change staging analysis fixture on " + branch);
   }
 
-  private static String prepareGitWorkspace(Path workspace) throws IOException, InterruptedException {
-    for (var file : SAMPLE_FILES) {
+  private static String prepareGitWorkspace(Path workspace, Path sampleProject, List<String> sampleFiles) throws IOException, InterruptedException {
+    for (var file : sampleFiles) {
       var destination = workspace.resolve(file);
       Files.createDirectories(destination.getParent());
-      Files.copy(SAMPLE_PROJECT.resolve(file), destination);
+      Files.copy(sampleProject.resolve(file), destination);
     }
     git(workspace, "init", "--quiet", "--initial-branch=" + MAIN_BRANCH, "--template=");
     git(workspace, "add", "--", ".");
