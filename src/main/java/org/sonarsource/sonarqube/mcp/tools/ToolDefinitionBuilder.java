@@ -105,6 +105,11 @@ public class ToolDefinitionBuilder {
     return this;
   }
 
+  public ToolDefinitionBuilder addNullableStringProperty(String propertyName, String description) {
+    properties.put(propertyName, Map.of(TYPE_PROPERTY_NAME, List.of(STRING_TYPE, "null"), DESCRIPTION_KEY_NAME, description));
+    return this;
+  }
+
   public ToolDefinitionBuilder addBranchAndPullRequestProperties() {
     return addStringProperty(BranchPullRequestContext.BRANCH_PROPERTY, BranchPullRequestContext.BRANCH_PROPERTY_DESCRIPTION)
       .addStringProperty(BranchPullRequestContext.PULL_REQUEST_PROPERTY, BranchPullRequestContext.PULL_REQUEST_PROPERTY_DESCRIPTION);

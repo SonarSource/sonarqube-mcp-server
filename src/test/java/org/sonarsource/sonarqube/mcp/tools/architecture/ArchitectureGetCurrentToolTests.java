@@ -49,8 +49,9 @@ class ArchitectureGetCurrentToolTests {
     stubMainBranch(harness);
     harness.getMockSonarQubeServer().stubFor(get(SERVER_CURRENT + "java").willReturn(okJson(currentArchitectures(SMALL_JAVA_GRAPH))));
     var client = harness.newClient();
-    var arguments = Map.<String, Object>of("target", "current", "projectKey", "my_project", "language", "java",
-      "from", "app:com.acme.web", "to", "app:com.acme.domain", "pageSize", 1);
+    var arguments = new java.util.HashMap<>(Map.<String, Object>of("target", "current", "projectKey", "my_project", "language", "java",
+      "from", "app:com.acme.web", "to", "app:com.acme.domain", "pageSize", 1));
+    arguments.put("component", null);
     var result = client.callTool(ArchitectureGetTool.TOOL_NAME, arguments);
     assertThat(result.isError()).isFalse();
     var body = JsonParser.parseString(textOf(result)).getAsJsonObject();
@@ -178,7 +179,7 @@ class ArchitectureGetCurrentToolTests {
     assertThat(tool.inputSchema()).containsEntry("required", List.of("target", "projectKey"));
     @SuppressWarnings("unchecked")
     var properties = (Map<String, Map<String, Object>>) tool.inputSchema().get("properties");
-    assertThat(properties).containsOnlyKeys("target", "projectKey", "component", "depth", "language", "directiveId", "type", "category", "from", "to", "pageIndex", "pageSize");
+    assertThat(properties).containsOnlyKeys("target", "projectKey", "component", "depth", "language", "directiveId", "type", "category", "from", "to", "pageIndex", "pageSize", "cursor");
     assertThat(properties.get("target")).containsEntry("enum", List.of("current", "intended", "directives", "findings", "summary"));
     assertThat(properties.get("language")).containsEntry("enum", List.of("java", "cs", "js", "ts", "py"));
   }
