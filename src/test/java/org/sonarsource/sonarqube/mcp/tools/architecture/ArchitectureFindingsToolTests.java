@@ -556,11 +556,11 @@ class ArchitectureFindingsToolTests {
     var files = IntStream.range(0, 12).mapToObj(i -> "\"src/F" + i + ".java\"").collect(Collectors.joining(","));
     var keys = IntStream.range(0, 12).mapToObj(i -> "\"node-" + i + "\"").collect(Collectors.joining(","));
     var structural = "{\"type\":\"structuralDeviation\",\"category\":\"deviation\",\"language\":\"java\",\"details\":"
-      + "{\"reason\":\"misplacedComponent\",\"nodeKey\":\"app:web\"},\"files\":[" + files + "]}";
+      + "{\"reason\":\"misplacedComponent\",\"nodeKey\":\" app:web\"},\"files\":[" + files + "]}";
     var tangle = "{\"type\":\"tangle\",\"category\":\"flaw\",\"language\":\"java\",\"details\":{\"nodeKeys\":[" + keys + "],\"nodeCount\":12},\"files\":[\"src/Tangle.java\"]}";
     var relationship = "{\"type\":\"relationshipDeviation\",\"category\":\"deviation\",\"language\":\"java\",\"details\":"
-      + "{\"reason\":\"disallowedDependency\",\"fromNodeKey\":\"app:web\",\"toNodeKey\":\"app:db\"},\"files\":[" + files + "]}";
-    var assertion = ASSERTION.replace("\"src/App.java\"", files);
+      + "{\"reason\":\"disallowedDependency\",\"fromNodeKey\":\" app:web\",\"toNodeKey\":\"app:db \"},\"files\":[" + files + "]}";
+    var assertion = ASSERTION.replace("app:web", " app:web").replace("app:db", "app:db ").replace("\"src/App.java\"", files);
     var path = (cloud ? PATH + SCOPE : ArchitectureApi.SERVER_API_PREFIX + PATH + "?organizationId=" + ArchitectureApi.SERVER_ORGANIZATION_ID + "&branchId=" + MAIN_BRANCH_ID)
       + "&pageIndex=1&pageSize=50";
     harness.getMockSonarQubeServer().stubFor(get(path).willReturn(okJson(page(String.join(",", structural, tangle, relationship, assertion), 1, 50, 4))));
@@ -581,7 +581,7 @@ class ArchitectureFindingsToolTests {
     assertThat(tangleDetails.get("nodeKeysTruncated").getAsBoolean()).isTrue();
 
     var byComponent = client.callTool(ArchitectureGetTool.TOOL_NAME,
-      Map.of("target", "findings", "projectKey", "my_project", "component", "app:web"));
+      Map.of("target", "findings", "projectKey", "my_project", "component", " app:web"));
     var componentJson = JsonParser.parseString(textOf(byComponent)).getAsJsonObject();
     assertThat(byComponent.isError()).isFalse();
     assertThat(componentJson.get("truncated").getAsBoolean()).isTrue();
@@ -589,7 +589,7 @@ class ArchitectureFindingsToolTests {
     componentJson.getAsJsonArray("findings").forEach(finding -> assertThat(finding.getAsJsonObject().getAsJsonArray("files")).hasSize(10));
 
     var byDependency = client.callTool(ArchitectureGetTool.TOOL_NAME,
-      Map.of("target", "findings", "projectKey", "my_project", "from", "app:web", "to", "app:db"));
+      Map.of("target", "findings", "projectKey", "my_project", "from", " app:web", "to", "app:db "));
     var dependencyJson = JsonParser.parseString(textOf(byDependency)).getAsJsonObject();
     assertThat(byDependency.isError()).isFalse();
     assertThat(dependencyJson.getAsJsonArray("findings")).hasSize(2);

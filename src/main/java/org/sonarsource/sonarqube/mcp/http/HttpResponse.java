@@ -38,6 +38,13 @@ class HttpResponse implements HttpClient.Response {
 
   @Override
   public String bodyAsString() {
+    var body = response.getBody();
+    var type = response.getContentType();
+    // HttpClient defaults to US-ASCII for a byte-backed entity with no charset. JSON uses UTF-8.
+    if (body != null && body.isBytes() && type != null && type.getCharset() == null
+      && (type.getMimeType().equals("application/json") || type.getMimeType().endsWith("+json"))) {
+      return new String(body.getBodyBytes(), StandardCharsets.UTF_8);
+    }
     var text = response.getBodyText();
     if (text != null) {
       return text;

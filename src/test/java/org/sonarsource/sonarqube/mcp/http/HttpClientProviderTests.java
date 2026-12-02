@@ -42,6 +42,7 @@ import org.apache.hc.client5.http.impl.async.CloseableHttpAsyncClient;
 import org.apache.hc.client5.http.impl.async.HttpAsyncClients;
 import org.apache.hc.client5.http.impl.nio.PoolingAsyncClientConnectionManagerBuilder;
 import org.apache.hc.core5.http.HttpStatus;
+import org.apache.hc.core5.http.ContentType;
 import org.apache.hc.core5.http.NoHttpResponseException;
 import org.apache.hc.core5.http.protocol.HttpCoreContext;
 import org.apache.hc.core5.reactor.IOReactorConfig;
@@ -669,6 +670,16 @@ class HttpClientProviderTests {
     sonarqubeMock.verify(patchRequestedFor(urlEqualTo("/test-patch"))
       .withHeader("Host", equalTo("localhost"))
       .withHeader("Origin", equalTo("http://localhost")));
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {"application/json", "application/problem+json", "application/json; charset=ISO-8859-1"})
+  void it_should_decode_json_with_its_declared_charset_or_utf8(String mediaType) {
+    var type = ContentType.parse(mediaType);
+    var json = "{\"name\":\"café\"}";
+    var bytes = json.getBytes(type.getCharset(StandardCharsets.UTF_8));
+    var response = new HttpResponse("https://example.com/findings", SimpleHttpResponse.create(200, bytes, type));
+    assertThat(response.bodyAsString()).isEqualTo(json);
   }
 
   @Test

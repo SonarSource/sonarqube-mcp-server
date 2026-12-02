@@ -1480,7 +1480,7 @@ The feature flag is checked at startup in stdio mode. Over HTTP/HTTPS, add `agen
   - `depth` - Current/intended only: levels below the start (1–64); default 1 for current, all levels when omitted for intended - _Integer_
   - `language` - Current/intended/findings/summary only: `java`, `cs`, `js`, `ts` or `py` - _Enum_
   - `directiveId` - Full directive by UUID, including description; use instead of paging - _String_
-  - `cursor` - Findings only: `nextCursor` from a preview or detail chunk; omit filters, selectors and pagination - _String_
+  - `cursor` - Findings only: pass `nextCursor` from a preview or detail chunk, reusing any project and organization arguments from the listing. The findings result text is limited to 64 KiB. Omit filters, selectors and pagination - _String_
   - `category` / `type` - Findings only: filter deviations, flaws or smells by their advertised type - _Enum_
   - `from` / `to` - Current dependency keys including descendants, or finding relationship keys on this page; requires both, excludes `component` - _String_
   - `pageIndex` - Directives, findings or current from/to queries: 1-based page index (default: 1) - _Integer_

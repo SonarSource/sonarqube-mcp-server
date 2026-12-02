@@ -18,7 +18,6 @@ package org.sonarsource.sonarqube.mcp.serverapi.architecture;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import com.google.gson.JsonParser;
 import jakarta.annotation.Nullable;
 import java.math.BigDecimal;
 import java.net.HttpURLConnection;
@@ -37,6 +36,7 @@ import org.sonarsource.sonarqube.mcp.serverapi.UrlBuilder;
 import org.sonarsource.sonarqube.mcp.serverapi.architecture.response.IntendedArchitecture;
 import org.sonarsource.sonarqube.mcp.serverapi.architecture.response.ProjectDirective;
 import org.sonarsource.sonarqube.mcp.serverapi.architecture.response.ProjectFinding;
+import org.sonarsource.sonarqube.mcp.serverapi.architecture.response.ProjectFinding.Finding;
 import org.sonarsource.sonarqube.mcp.serverapi.architecture.response.ProjectFindingDeserializer;
 import org.sonarsource.sonarqube.mcp.serverapi.architecture.response.StructureGraph;
 import org.sonarsource.sonarqube.mcp.serverapi.architecture.response.ProjectSummary;
@@ -463,9 +463,14 @@ public class ArchitectureApi {
     if (page.findings().stream().anyMatch(finding -> !filters.matches(finding))) {
       throw unexpectedResponse("The public findings response does not match the requested filters.");
     }
-    var findings = page.findings().stream().filter(ProjectFinding::supported).toList();
+    var findings = new ArrayList<Finding<?>>();
+    for (var row : page.findings()) {
+      if (row instanceof Finding<?> finding) {
+        findings.add(finding);
+      }
+    }
     var skipped = page.findings().size() - findings.size();
-    return new FindingPage(findings, page.page(), skipped == 0 ? null : skipped);
+    return new FindingPage(List.copyOf(findings), page.page(), skipped == 0 ? null : skipped, helper.isSonarQubeCloud() ? path : SERVER_API_PREFIX + path);
   }
 
   private record FindingPageResponse(List<ProjectFinding> findings, DirectivePageInfo page) {
@@ -494,7 +499,7 @@ public class ArchitectureApi {
     }
   }
 
-  public record FindingPage(List<ProjectFinding> findings, DirectivePageInfo page, @Nullable Integer skippedFindings) {
+  public record FindingPage(List<Finding<?>> findings, DirectivePageInfo page, @Nullable Integer skippedFindings, String requestPath) {
   }
 
   public record DirectivePageInfo(Integer pageIndex, Integer pageSize, Integer total) {
@@ -519,11 +524,6 @@ public class ArchitectureApi {
 
   private static <T> T fromJson(HttpClient.Response toBeClosed, Class<T> type, Gson decoder) {
     try (var response = toBeClosed) {
-      if (type == CurrentArchitectures.class) {
-        var json = JsonParser.parseString(response.bodyAsString());
-        CurrentGraphShape.validate(json);
-        return decoder.fromJson(json, type);
-      }
       return Objects.requireNonNull(decoder.fromJson(response.bodyAsString(), type));
     } catch (RuntimeException invalid) {
       throw new IllegalStateException(INVALID_PUBLIC_RESPONSE + " " + API_RESPONSE_ERROR, invalid);

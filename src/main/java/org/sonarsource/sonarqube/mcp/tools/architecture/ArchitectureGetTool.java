@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.IntFunction;
 import org.sonarsource.sonarqube.mcp.serverapi.ServerApi;
 import org.sonarsource.sonarqube.mcp.serverapi.ServerApiProvider;
 import org.sonarsource.sonarqube.mcp.serverapi.architecture.ArchitectureApi;
@@ -223,20 +224,17 @@ public class ArchitectureGetTool extends Tool {
     var branchId = ArchitectureProjectContext.analyzedMainBranchId(serverApi, projectKey);
     var page = serverApi.architectureApi().getFindingPage(projectKey, organizationId, branchId, filters, pageIndex, pageSize);
     var binding = FindingCursor.binding(projectKey, organizationId, branchId);
-    // Count-only pages cannot produce findings or cursors.
-    var query = pageSize == 0 ? null : new FindingCursor.Query(pageIndex, pageSize, filters);
-    var findings = page.findings().stream()
-      .filter(finding -> (component == null && from == null) || FindingResponses.matches(finding, component, from, to))
-      .map(finding -> FindingResponses.preview(finding, binding, Objects.requireNonNull(query))).toList();
-    var truncated = findings.stream().anyMatch(FindingResponses::truncated);
-    var message = findingPageMessage(page, filters);
-    if (truncated) {
-      message = join(message, "Use a finding's nextCursor with target findings and projectKey to continue its files and node keys.");
-    }
-    if (component != null || from != null) {
-      message = join(message, "Selectors filter this page only; page.total is the backend total before selectors.");
-    }
-    return Result.success(new FindingsView(projectKey, findings, page.page(), truncated ? true : null, message, page.skippedFindings()));
+    var query = new FindingCursor.Query(pageIndex, pageSize, filters);
+    var rows = page.findings().stream().filter(finding -> FindingResponses.matches(finding, component, from, to))
+      .map(finding -> new FindingResponses(finding, FindingCursor.start(binding, query, finding))).toList();
+    var pageMessage = findingPageMessage(page, filters);
+    var message = component == null && from == null ? pageMessage : join(pageMessage, "Selectors filter this page only; page.total is the backend total before selectors.");
+    return FindingsView.bounded(page, FindingResponses.MAX_LISTED, 0, limit -> {
+      var previews = rows.stream().map(row -> row.preview(limit)).toList();
+      var truncated = previews.stream().anyMatch(FindingResponses::truncated);
+      var hint = truncated ? join(message, "Pass nextCursor as cursor with target findings. Reuse any projectKey and organization arguments from the listing.") : message;
+      return new FindingsView(projectKey, previews, page.page(), truncated ? true : null, hint, page.skippedFindings());
+    });
   }
 
   private static Result continueFinding(ServerApi serverApi, String projectKey, FindingCursor cursor) {
@@ -248,15 +246,18 @@ public class ArchitectureGetTool extends Tool {
     }
     var query = cursor.query();
     var page = serverApi.architectureApi().getFindingPage(projectKey, organizationId, branchId, query.filters(), query.pageIndex(), query.pageSize());
-    var finding = FindingResponses.continueFinding(page.findings(), cursor);
-    return Result.success(new FindingsView(projectKey, List.of(finding), page.page(), FindingResponses.truncated(finding) ? true : null,
-      findingPageMessage(page, query.filters()), page.skippedFindings()));
+    var row = FindingResponses.resume(page.findings(), cursor);
+    var message = findingPageMessage(page, query.filters());
+    return FindingsView.bounded(page, FindingResponses.MAX_DETAIL, 1, limit -> {
+      var chunk = row.chunk(limit);
+      return new FindingsView(projectKey, List.of(chunk), page.page(), FindingResponses.truncated(chunk) ? true : null, message, page.skippedFindings());
+    });
   }
 
   private static void validateCursorArguments(Arguments arguments, String target) {
     var allowed = Set.of(TARGET_PROPERTY, ToolParameters.PROJECT_KEY, ToolParameters.ORGANIZATION, CURSOR_PROPERTY);
     if (!FINDINGS.equals(target) || !allowed.containsAll(arguments.toMap().keySet())) {
-      throw new IllegalArgumentException("Use cursor only with target findings, projectKey and organization when required. Omit filters and pagination.");
+      throw new IllegalArgumentException("Use cursor only with target findings and any projectKey and organization arguments from the listing.");
     }
   }
 
@@ -265,11 +266,10 @@ public class ArchitectureGetTool extends Tool {
     if (!arguments.toMap().containsKey(name)) {
       return null;
     }
-    var key = arguments.getOptionalString(name);
-    if (key == null || !key.equals(key.strip())) {
-      throw new IllegalArgumentException(name + " must be an exact component key without surrounding whitespace.");
+    if (arguments.toMap().get(name) instanceof String key) {
+      return key;
     }
-    return key;
+    throw new IllegalArgumentException(name + " must be a string containing the exact finding key.");
   }
 
   private static String join(@Nullable String message, String addition) {
@@ -371,8 +371,25 @@ public class ArchitectureGetTool extends Tool {
                              @Nullable Integer skippedSummaries, @Nullable String message) {
   }
 
-  private record FindingsView(String projectKey, List<Object> findings, ArchitectureApi.DirectivePageInfo page, @Nullable Boolean truncated,
+  private record FindingsView(String projectKey, List<Record> findings, ArchitectureApi.DirectivePageInfo page, @Nullable Boolean truncated,
     @Nullable String message, @Nullable Integer skippedFindings) {
+    private static final int MAX_BYTES = 64 * 1024;
+
+    private static Result bounded(ArchitectureApi.FindingPage page, int limit, int minimum, IntFunction<FindingsView> render) {
+      while (true) {
+        var result = Result.successIfFits(render.apply(limit), MAX_BYTES);
+        if (result != null) {
+          return result;
+        }
+        if (limit == minimum) {
+          // The request path contains only backend scope, enum filters and pagination.
+          var path = page.requestPath();
+          var recovery = path.length() <= 4096 ? "GET " + path : "the public project-findings API with the same scope, filters and pagination";
+          return Result.failure("The findings exceed the 64 KiB response limit. Read the complete page using " + recovery + ".");
+        }
+        limit = Math.max(minimum, limit / 2);
+      }
+    }
   }
 
   private static @Nullable DependencyQuery.Selection dependencySelection(Arguments arguments, String target, @Nullable String component) {

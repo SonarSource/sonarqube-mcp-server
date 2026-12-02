@@ -16,7 +16,7 @@ The Server build must expose the public `/api/v2/components/projects` lookup and
 
   Malformed or incomplete Architecture responses are reported as API errors with validation details. These errors do not infer an unsupported deployment or recommend an upgrade. Authentication, permission, missing-resource and server errors retain their own context; empty results alone are not errors. These diagnostics do not probe versions or make additional requests.
 
-  Current graph reads are limited to two concurrent calls per tool instance. Additional calls wait up to five seconds for capacity before returning a busy error. Each accepted call downloads the full selected graph. Missing required fields, inconsistent counts, duplicate node IDs and dangling edges fail the read before slicing.
+  Current graph reads are limited to two concurrent calls per tool instance. Additional calls wait up to five seconds for capacity before returning a busy error. Each accepted call still downloads and processes the full selected graph.
 
   Parameters:
   - `target` - `current`, `intended`, `directives`, `findings` or `summary` - _Required Enum_
@@ -37,9 +37,9 @@ The Server build must expose the public `/api/v2/components/projects` lookup and
 
   A preview includes up to 10 files and 10 tangle node keys per finding. Component and endpoint selectors apply only to the requested page. The backend total includes all rows matching the backend filters.
 
-  To read the rest of a finding, pass its `nextCursor` to `architecture_get` with `target: findings`, the same project and its organization when required. Omit selectors, pagination and filters. Append each chunk at its zero-based offsets until `nextCursor` is absent. Each chunk includes up to 100 entries per list and preserves order and duplicates.
+  To read the rest of a finding, pass its `nextCursor` to `architecture_get` with `target: findings`, and any `projectKey` and `organization` arguments used for the listing. Omit selectors, pagination and filters. Append each chunk at its zero-based offsets until `nextCursor` is absent. Each chunk includes up to 100 entries per list and preserves order and duplicates.
 
-  Each continuation rereads the original backend page with the caller's credentials and checks the complete finding against its fingerprint. Refresh the listing if the finding has changed or left that page. The limits count entries, so long paths and keys can still produce large responses. The backend still returns its full page on each call.
+  Each continuation rereads the original backend page with the caller's credentials and checks the complete finding against its fingerprint. Refresh the listing if the finding has changed or left that page. The JSON text in each MCP findings result is limited to 64 KiB in UTF-8. Long values reduce the number of entries per list. If the smallest response still exceeds the budget, the error identifies the public API request for the complete page. Use the Cloud regional API host or the configured Server URL and your existing credentials. The backend returns its full page on each call.
 
 - **architecture_set** - Replace the whole intended model or create, update and delete explicit project directives. For intended models, start from an unfiltered `architecture_get` response. Use `dryRun: true` to review changes. Hidden when `SONARQUBE_READ_ONLY=true`. OAuth requires both read and write scopes.
 

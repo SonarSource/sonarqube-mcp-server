@@ -35,7 +35,7 @@ record FindingCursor(int version, String binding, Query query, String fingerprin
   record Query(int pageIndex, int pageSize, FindingFilters filters) {
     Query {
       ArchitectureApi.validateFindingPage(pageIndex, pageSize);
-      if (pageSize == 0 || filters == null
+      if (filters == null
         || (filters.category() != null && !ArchitectureApi.FINDING_CATEGORIES.contains(filters.category()))
         || (filters.type() != null && !ArchitectureApi.FINDING_TYPES.contains(filters.type()))
         || (filters.language() != null && !ArchitectureApi.LANGUAGES.contains(filters.language()))) {
@@ -45,7 +45,7 @@ record FindingCursor(int version, String binding, Query query, String fingerprin
   }
 
   FindingCursor {
-    if (version != CURSOR_VERSION || binding == null || !binding.matches("[0-9a-f]{64}") || query == null
+    if (version != CURSOR_VERSION || binding == null || !binding.matches("[0-9a-f]{64}") || query == null || query.pageSize() == 0
       || fingerprint == null || !fingerprint.matches("[0-9a-f]{64}") || fileOffset < 0 || nodeKeyOffset < 0) {
       throw invalid();
     }
@@ -59,8 +59,12 @@ record FindingCursor(int version, String binding, Query query, String fingerprin
     return DigestUtils.sha256Hex(GSON.toJson(finding));
   }
 
-  static String next(String binding, Query query, String fingerprint, int fileOffset, int nodeKeyOffset) {
-    return new FindingCursor(CURSOR_VERSION, binding, query, fingerprint, fileOffset, nodeKeyOffset).encode();
+  static FindingCursor start(String binding, Query query, ProjectFinding finding) {
+    return new FindingCursor(CURSOR_VERSION, binding, query, fingerprint(finding), 0, 0);
+  }
+
+  String next(int fileOffset, int nodeKeyOffset) {
+    return new FindingCursor(version, binding, query, fingerprint, fileOffset, nodeKeyOffset).encode();
   }
 
   private String encode() {

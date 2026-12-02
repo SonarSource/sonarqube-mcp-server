@@ -48,11 +48,15 @@ class FindingContinuationTests {
   private static final FindingCursor.Query QUERY = new FindingCursor.Query(2, 3, new ArchitectureApi.FindingFilters("flaw", "tangle", "java"));
   private static final String BINDING = FindingCursor.binding("project", "org", "branch");
 
-  private static ProjectFinding finding(int files, int keys) {
+  private static ProjectFinding.Finding<ProjectFinding.TangleDetails> finding(int files, int keys) {
     // Deliberate duplicates exercise preservation of list entries, rather than set membership.
     return new ProjectFinding.Finding<>("tangle", "flaw", "java",
       new ProjectFinding.TangleDetails(IntStream.range(0, keys).mapToObj(i -> "node-" + i / 2).toList(), BigDecimal.valueOf(keys)),
       IntStream.range(0, files).mapToObj(i -> "src/F" + i / 2 + ".java").toList());
+  }
+
+  private static JsonObject preview(ProjectFinding.Finding<?> finding) {
+    return json(new FindingResponses(finding, FindingCursor.start(BINDING, QUERY, finding)).preview(FindingResponses.MAX_LISTED));
   }
 
   private static JsonObject json(Object finding) {
@@ -65,7 +69,7 @@ class FindingContinuationTests {
       var finding = finding(sizes[0], sizes[1]);
       var files = new ArrayList<String>();
       var keys = new ArrayList<String>();
-      var result = json(FindingResponses.preview(finding, BINDING, QUERY));
+      var result = preview(finding);
       var limit = 10;
       var calls = 0;
       while (true) {
@@ -85,25 +89,24 @@ class FindingContinuationTests {
         }
         var cursor = FindingCursor.decode(result.get("nextCursor").getAsString());
         assertThat(cursor.query()).isEqualTo(QUERY);
-        result = json(FindingResponses.continueFinding(List.of(finding), cursor));
+        result = json(FindingResponses.resume(List.of(finding), cursor).chunk(FindingResponses.MAX_DETAIL));
         limit = 100;
       }
-      var original = (ProjectFinding.Finding<?>) finding;
-      assertThat(files).containsExactlyElementsOf(original.files());
-      assertThat(keys).containsExactlyElementsOf(((ProjectFinding.TangleDetails) original.details()).nodeKeys());
+      assertThat(files).containsExactlyElementsOf(finding.files());
+      assertThat(keys).containsExactlyElementsOf(finding.details().nodeKeys());
     }
   }
 
   @Test
   void it_should_reject_a_changed_finding_and_exhausted_offsets() {
     var finding = finding(120, 0);
-    var cursor = FindingCursor.decode(json(FindingResponses.preview(finding, BINDING, QUERY)).get("nextCursor").getAsString());
-    var changed = List.of(finding(121, 0));
-    assertThatThrownBy(() -> FindingResponses.continueFinding(changed, cursor)).hasMessageContaining("Refresh");
+    var cursor = FindingCursor.decode(preview(finding).get("nextCursor").getAsString());
+    List<ProjectFinding.Finding<?>> changed = List.of(finding(121, 0));
+    assertThatThrownBy(() -> FindingResponses.resume(changed, cursor)).hasMessageContaining("Refresh");
     var exhausted = new FindingCursor(1, BINDING, QUERY, cursor.fingerprint(), 120, 0);
-    assertThatThrownBy(() -> FindingResponses.continueFinding(List.of(finding), exhausted)).hasMessageContaining("Refresh");
+    assertThatThrownBy(() -> FindingResponses.resume(List.of(finding), exhausted)).hasMessageContaining("Refresh");
     var outside = new FindingCursor(1, BINDING, QUERY, cursor.fingerprint(), 121, 0);
-    assertThatThrownBy(() -> FindingResponses.continueFinding(List.of(finding), outside)).hasMessageContaining("Refresh");
+    assertThatThrownBy(() -> FindingResponses.resume(List.of(finding), outside)).hasMessageContaining("Refresh");
   }
 
   @Test
@@ -111,7 +114,7 @@ class FindingContinuationTests {
     for (var encoded : List.of("", "?", "a".repeat(4097), encode("{}"), encode("null"), encode("[]"))) {
       assertThatThrownBy(() -> FindingCursor.decode(encoded)).hasMessageContaining("Refresh");
     }
-    var valid = json(FindingCursor.decode(json(FindingResponses.preview(finding(120, 0), BINDING, QUERY)).get("nextCursor").getAsString()));
+    var valid = json(FindingCursor.decode(preview(finding(120, 0)).get("nextCursor").getAsString()));
     for (var field : List.of("version", "binding", "query", "fingerprint", "fileOffset", "nodeKeyOffset")) {
       var missing = valid.deepCopy();
       missing.remove(field);
@@ -130,7 +133,7 @@ class FindingContinuationTests {
 
   @Test
   void it_should_validate_the_cursor_page_and_filters() {
-    var valid = json(FindingCursor.decode(json(FindingResponses.preview(finding(120, 0), BINDING, QUERY)).get("nextCursor").getAsString()));
+    var valid = json(FindingCursor.decode(preview(finding(120, 0)).get("nextCursor").getAsString()));
     for (var field : List.of("pageIndex", "pageSize", "category", "type", "language")) {
       for (var value : List.of("invalid", true, -1, 0, 1.5)) {
         var invalid = valid.deepCopy();
@@ -157,19 +160,21 @@ class FindingContinuationTests {
   @SonarQubeMcpServerTest
   void it_should_continue_a_finding_with_a_long_component_key(SonarQubeMcpServerTestHarness harness) {
     stubMainBranch(harness);
-    var component = "&".repeat(1000);
+    var component = " " + "&".repeat(1000) + " ";
     var original = new ProjectFinding.Finding<>("tangle", "flaw", "java",
-      new ProjectFinding.TangleDetails(List.of(component), BigDecimal.ONE), ((ProjectFinding.Finding<?>) finding(120, 0)).files());
+      new ProjectFinding.TangleDetails(List.of(component), BigDecimal.ONE), finding(120, 0).files());
     var path = ArchitectureApi.PROJECT_FINDINGS_PATH + "?organizationId=" + CLOUD_ORGANIZATION_ID + "&branchId=" + MAIN_BRANCH_ID
       + "&category=flaw&type=tangle&language=java&pageIndex=2&pageSize=3";
     var body = "{\"findings\":[" + GSON.toJson(original) + "],\"page\":{\"pageIndex\":2,\"pageSize\":3,\"total\":4}}";
     harness.getMockSonarQubeServer().stubFor(get(path).willReturn(okJson(body)));
-    var client = harness.newClient(CLOUD_ENV);
-    var arguments = new HashMap<>(Map.<String, Object>of("target", "findings", "projectKey", "my_project", "category", "flaw", "type", "tangle",
+    var client = harness.newClient(Map.of("SONARQUBE_ORG", "org", "SONARQUBE_PROJECT_KEY", "my_project"));
+    var arguments = new HashMap<>(Map.<String, Object>of("target", "findings", "category", "flaw", "type", "tangle",
       "language", "java", "pageIndex", 2, "pageSize", 3, "component", component));
     var preview = client.callTool(ArchitectureGetTool.TOOL_NAME, arguments);
     assertThat(preview.isError()).as(textOf(preview)).isFalse();
-    var result = JsonParser.parseString(textOf(preview)).getAsJsonObject().getAsJsonArray("findings").get(0).getAsJsonObject();
+    var listing = JsonParser.parseString(textOf(preview)).getAsJsonObject();
+    assertThat(listing.get("message").getAsString()).contains("Reuse any projectKey and organization arguments from the listing");
+    var result = listing.getAsJsonArray("findings").get(0).getAsJsonObject();
     var files = new ArrayList<String>();
     var chunks = 0;
     while (true) {
@@ -179,12 +184,72 @@ class FindingContinuationTests {
         break;
       }
       var continued = client.callTool(ArchitectureGetTool.TOOL_NAME,
-        Map.of("target", "findings", "projectKey", "my_project", "cursor", result.get("nextCursor").getAsString()));
+        Map.of("target", "findings", "cursor", result.get("nextCursor").getAsString()));
       assertThat(continued.isError()).as(textOf(continued)).isFalse();
       result = JsonParser.parseString(textOf(continued)).getAsJsonObject().getAsJsonArray("findings").get(0).getAsJsonObject();
     }
     assertThat(files).containsExactlyElementsOf(original.files());
     assertThat(harness.getMockSonarQubeServer().countRequestsContaining(path)).isEqualTo(3);
+  }
+
+  @SonarQubeMcpServerTest
+  void it_should_fit_the_whole_page_and_reconstruct_byte_limited_chunks(SonarQubeMcpServerTestHarness harness) {
+    stubMainBranch(harness);
+    var path = ArchitectureApi.PROJECT_FINDINGS_PATH + "?organizationId=" + CLOUD_ORGANIZATION_ID + "&branchId=" + MAIN_BRANCH_ID + "&pageIndex=1&pageSize=50";
+    var prefix = "é\"/".repeat(250);
+    var files = IntStream.range(0, 120).mapToObj(i -> prefix + i).toList();
+    var findings = IntStream.range(0, 50).mapToObj(i -> new ProjectFinding.Finding<>("oversizedComponent", "flaw", "ts",
+      new ProjectFinding.ComponentDetails("component-" + i, null, null), i == 0 ? files : files.subList(0, 10))).toList();
+    var page = Map.of("pageIndex", 1, "pageSize", 50, "total", 50);
+    harness.getMockSonarQubeServer().stubFor(get(path).willReturn(okJson(GSON.toJson(Map.of("findings", findings, "page", page)))));
+    var client = harness.newClient(CLOUD_ENV);
+    var request = new HashMap<>(Map.<String, Object>of("target", "findings", "projectKey", "my_project"));
+    var retrieved = new ArrayList<String>();
+    do {
+      var response = client.callTool(ArchitectureGetTool.TOOL_NAME, request);
+      assertThat(response.isError()).as(textOf(response)).isFalse();
+      assertThat(textOf(response).getBytes(StandardCharsets.UTF_8)).hasSizeLessThanOrEqualTo(64 * 1024);
+      var rows = JsonParser.parseString(textOf(response)).getAsJsonObject().getAsJsonArray("findings");
+      assertThat(rows).hasSize(request.containsKey("cursor") ? 1 : 50);
+      var row = rows.get(0).getAsJsonObject();
+      assertThat(row.get("fileOffset").getAsInt()).isEqualTo(retrieved.size());
+      var entries = row.getAsJsonArray("files");
+      if (request.containsKey("cursor")) {
+        assertThat(entries).isNotEmpty();
+      }
+      entries.forEach(entry -> retrieved.add(entry.getAsString()));
+      if (!row.has("nextCursor")) {
+        break;
+      }
+      request.put("cursor", row.get("nextCursor").getAsString());
+    } while (retrieved.size() < files.size());
+    assertThat(retrieved).containsExactlyElementsOf(files);
+  }
+
+  @SonarQubeMcpServerTest
+  void it_should_identify_the_original_api_page_when_one_value_cannot_fit(SonarQubeMcpServerTestHarness harness) {
+    stubMainBranch(harness);
+    var path = ArchitectureApi.SERVER_API_PREFIX + ArchitectureApi.PROJECT_FINDINGS_PATH + "?organizationId=" + ArchitectureApi.SERVER_ORGANIZATION_ID
+      + "&branchId=" + MAIN_BRANCH_ID + "&language=ts&pageIndex=2&pageSize=1";
+    var page = Map.of("pageIndex", 2, "pageSize", 1, "total", 2);
+    var client = harness.newClient(Map.of());
+    var request = Map.<String, Object>of("target", "findings", "projectKey", "my_project", "pageIndex", 2, "pageSize", 1, "language", "ts");
+    var huge = "x".repeat(64 * 1024);
+    for (var oversizedFile : List.of(true, false)) {
+      var finding = new ProjectFinding.Finding<>("oversizedComponent", "flaw", "ts",
+        new ProjectFinding.ComponentDetails(oversizedFile ? "node" : huge, null, null), List.of(oversizedFile ? huge : "file"));
+      harness.getMockSonarQubeServer().stubFor(get(path).willReturn(okJson(GSON.toJson(Map.of("findings", List.of(finding), "page", page)))));
+      var result = client.callTool(ArchitectureGetTool.TOOL_NAME, request);
+      if (oversizedFile) {
+        assertThat(result.isError()).isFalse();
+        var row = JsonParser.parseString(textOf(result)).getAsJsonObject().getAsJsonArray("findings").get(0).getAsJsonObject();
+        assertThat(row.getAsJsonArray("files")).isEmpty();
+        result = client.callTool(ArchitectureGetTool.TOOL_NAME,
+          Map.of("target", "findings", "projectKey", "my_project", "cursor", row.get("nextCursor").getAsString()));
+      }
+      assertThat(result.isError()).isTrue();
+      assertThat(textOf(result)).contains("64 KiB", "GET " + path).doesNotContain(huge);
+    }
   }
 
   @SonarQubeMcpServerTest

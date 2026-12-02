@@ -19,7 +19,6 @@ package org.sonarsource.sonarqube.mcp.tools.architecture;
 import jakarta.annotation.Nullable;
 import java.math.BigDecimal;
 import java.util.List;
-import org.sonarsource.sonarqube.mcp.serverapi.architecture.response.ProjectFinding;
 import org.sonarsource.sonarqube.mcp.serverapi.architecture.response.ProjectFinding.AssertionDetails;
 import org.sonarsource.sonarqube.mcp.serverapi.architecture.response.ProjectFinding.ComponentDetails;
 import org.sonarsource.sonarqube.mcp.serverapi.architecture.response.ProjectFinding.Finding;
@@ -28,58 +27,56 @@ import org.sonarsource.sonarqube.mcp.serverapi.architecture.response.ProjectFind
 import org.sonarsource.sonarqube.mcp.serverapi.architecture.response.ProjectFinding.TangleDetails;
 
 /** Bounds both collection previews and per-finding continuations without dropping their remaining entries. */
-final class FindingResponses {
+record FindingResponses(Finding<?> finding, FindingCursor cursor) {
   static final int MAX_LISTED = 10;
   static final int MAX_DETAIL = 100;
 
-  private FindingResponses() {
-  }
-
-  static Object preview(ProjectFinding finding, String binding, FindingCursor.Query query) {
-    if (!(finding instanceof Finding<?> found) || (found.files().size() <= MAX_LISTED && keys(found).size() <= MAX_LISTED)) {
-      return finding;
-    }
-    return chunk(found, binding, query, FindingCursor.fingerprint(found), 0, 0, MAX_LISTED);
-  }
-
-  static Object continueFinding(List<ProjectFinding> findings, FindingCursor cursor) {
-    var found = findings.stream().filter(finding -> FindingCursor.fingerprint(finding).equals(cursor.fingerprint()))
-      .filter(Finding.class::isInstance).map(finding -> (Finding<?>) finding).findFirst().orElseThrow(FindingCursor::invalid);
-    var keys = keys(found);
-    if (cursor.fileOffset() > found.files().size() || cursor.nodeKeyOffset() > keys.size()
-      || (cursor.fileOffset() == found.files().size() && cursor.nodeKeyOffset() == keys.size())) {
+  static FindingResponses resume(List<Finding<?>> findings, FindingCursor cursor) {
+    var found = findings.stream().filter(row -> FindingCursor.fingerprint(row).equals(cursor.fingerprint())).findFirst().orElseThrow(FindingCursor::invalid);
+    var fileCount = found.files().size();
+    var keyCount = keys(found).size();
+    if (cursor.fileOffset() > fileCount || cursor.nodeKeyOffset() > keyCount || (cursor.fileOffset() == fileCount && cursor.nodeKeyOffset() == keyCount)) {
       throw FindingCursor.invalid();
     }
-    return chunk(found, cursor.binding(), cursor.query(), cursor.fingerprint(), cursor.fileOffset(), cursor.nodeKeyOffset(), MAX_DETAIL);
+    return new FindingResponses(found, cursor);
   }
 
-  static boolean truncated(Object finding) {
+  Record preview(int limit) {
+    if (finding.files().size() <= limit && keys(finding).size() <= limit) {
+      return finding;
+    }
+    return chunk(limit);
+  }
+
+  static boolean truncated(Record finding) {
     return finding instanceof Chunk chunk && chunk.nextCursor() != null;
   }
 
-  private static Chunk chunk(Finding<?> found, String binding, FindingCursor.Query query, String fingerprint, int fileOffset, int keyOffset, int limit) {
-    var files = found.files();
-    var keys = keys(found);
+  Record chunk(int limit) {
+    var files = finding.files();
+    var keys = keys(finding);
+    var fileOffset = cursor.fileOffset();
+    var keyOffset = cursor.nodeKeyOffset();
     var fileEnd = fileOffset + Math.min(limit, files.size() - fileOffset);
     var keyEnd = keyOffset + Math.min(limit, keys.size() - keyOffset);
     var moreFiles = fileEnd < files.size();
     var moreKeys = keyEnd < keys.size();
-    Object details = found.details() instanceof TangleDetails tangle
+    Object details = finding.details() instanceof TangleDetails tangle
       ? new TangleChunk(keys.subList(keyOffset, keyEnd), tangle.nodeCount(), keys.size(), keyOffset, moreKeys)
-      : found.details();
-    return new Chunk(found.type(), found.category(), found.language(), details, files.subList(fileOffset, fileEnd), files.size(), fileOffset, moreFiles,
-      moreFiles || moreKeys ? FindingCursor.next(binding, query, fingerprint, fileEnd, keyEnd) : null);
+      : finding.details();
+    return new Chunk(finding.type(), finding.category(), finding.language(), details, files.subList(fileOffset, fileEnd), files.size(), fileOffset, moreFiles,
+      moreFiles || moreKeys ? cursor.next(fileEnd, keyEnd) : null);
   }
 
   private static List<String> keys(Finding<?> found) {
     return found.details() instanceof TangleDetails tangle ? tangle.nodeKeys() : List.of();
   }
 
-  static boolean matches(ProjectFinding finding, @Nullable String component, @Nullable String from, @Nullable String to) {
-    if (!(finding instanceof Finding<?> found)) {
-      return false;
+  static boolean matches(Finding<?> finding, @Nullable String component, @Nullable String from, @Nullable String to) {
+    if (component == null && from == null) {
+      return true;
     }
-    return switch (found.details()) {
+    return switch (finding.details()) {
       case StructuralDetails details -> component != null && component.equals(details.nodeKey());
       case ComponentDetails details -> component != null && component.equals(details.nodeKey());
       case RelationshipDetails details -> matchesEndpoints(component, from, to, details.fromNodeKey(), details.toNodeKey());
