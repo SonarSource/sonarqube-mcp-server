@@ -78,8 +78,6 @@ final class LocalSonarQubeServer implements AutoCloseable {
       .withTmpFs(Map.of("/opt/sonarqube/data", "rw,size=1g,uid=1000,gid=0"))
       .withEnv("SONAR_ES_BOOTSTRAP_CHECKS_DISABLE", "true")
       .withEnv("SONAR_TELEMETRY_ENABLE", "false")
-      // The MCP ping uses an anonymous request. Admin endpoints still enforce their permissions.
-      .withEnv("SONAR_FORCEAUTHENTICATION", "false")
       .waitingFor(Wait.forHttp("/api/system/status").forStatusCode(200)
         .withReadTimeout(Duration.ofSeconds(5)).forResponsePredicate(LocalSonarQubeServer::isUp)
         .withStartupTimeout(Duration.ofMinutes(3)));
