@@ -131,3 +131,13 @@ so it does not trigger a delivery. Teardown deletes the webhook and project.
 ```bash
 ./gradlew :its:integrationTest --tests '*StagingWebhooksITest'
 ```
+
+## Agentic Readiness guards against Staging
+
+`StagingAgenticReadinessITest` checks the actual Cloud responses for an
+unbound project and a missing assessment. The service rejects starting an
+assessment for the project, and listing confirms that no assessment was created.
+
+```bash
+./gradlew :its:integrationTest --tests '*StagingAgenticReadinessITest'
+```
