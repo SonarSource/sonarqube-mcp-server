@@ -33,7 +33,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 final class SonarCloudStagingTestClient implements AutoCloseable {
 
   private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(45);
-  // Connected analysis can wait for analyzer downloads before fetching the profile and analyzing.
+  // Connected analysis waits up to 30s for analyzer initialization and 30s for the analysis, plus the profile fetch.
   private static final Duration LOCAL_ANALYSIS_REQUEST_TIMEOUT = Duration.ofSeconds(90);
 
   private final McpSyncClient client;
