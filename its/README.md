@@ -9,7 +9,8 @@ Cloud EU Staging and disposable SonarQube Server containers.
 Use Java 21. Start Docker for container-based tests and install Maven for
 suites that run an analysis. Suites that launch the native Vortex binary
 directly require Linux. For Cloud staging tests, provide the integration
-credential from Vault through `SONARCLOUD_IT_TOKEN`.
+credential from Vault through `SONARCLOUD_IT_TOKEN`. Its user must belong to
+the `sonarlint-it` organization, which must contain at least one project.
 
 From the repository root, run the full suite or select a test class by name.
 
@@ -24,7 +25,8 @@ Integration tests run separately from `./gradlew test` and `./gradlew build`.
 
 CI fetches the Cloud credential from Vault and tests the published build.
 Suites that write to staging provision private test resources and remove them
-during teardown. Disposable Server suites generate their own credentials.
+during teardown. A cancelled or killed job can leave them behind. Disposable
+Server suites generate their own credentials.
 
-Public CI publishes aggregate integration test counts. Reproduce a failed
-suite locally to inspect detailed output.
+Public CI publishes aggregate integration test counts and the names of failed
+tests. Reproduce a failed suite locally to inspect detailed output.
