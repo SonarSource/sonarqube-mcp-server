@@ -7,7 +7,8 @@ Cloud EU Staging and disposable SonarQube Server containers.
 ## Run locally
 
 Use Java 21. Start Docker for container-based tests and install Maven for
-suites that run an analysis. Suites that launch the native Vortex binary
+suites that run an analysis. Cloud staging analyses require Git 2.28 or later.
+Suites that launch the native Vortex binary
 directly require Linux. For Cloud staging tests, provide the integration
 credential from Vault through `SONARCLOUD_IT_TOKEN`.
 
