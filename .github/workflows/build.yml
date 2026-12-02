@@ -121,8 +121,8 @@ jobs:
         with:
           artifactory-reader-role: private-reader
 
-      - name: Configure Maven for staging tests
-        if: ${{ startsWith(matrix.test_class, 'Staging') }}
+      - name: Configure Maven for integration tests
+        if: ${{ startsWith(matrix.test_class, 'Staging') || matrix.test_class == 'LocalServerHotspotsITest' }}
         uses: SonarSource/ci-github-actions/config-maven@62463382a24f2004ffa20adbe9985f6459e031e6 # 2.3.0
         env:
           BUILD_NUMBER: ${{ github.run_number }}
