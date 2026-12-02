@@ -25,8 +25,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ToolResultTest {
 
   @ParameterizedTest
-  @CsvSource({"a,13", "é,14", "😀,16"})
-  void it_should_enforce_the_inclusive_utf8_byte_limit(String value, int jsonBytes) {
+  @CsvSource({"a,a,13", "é,é,14", "😀,😀,16", "\\,\\\\,14"})
+  void it_should_enforce_the_inclusive_utf8_byte_limit(String value, String jsonValue, int jsonBytes) {
     record Response(String value) {}
     var response = new Response(value);
 
@@ -35,7 +35,7 @@ class ToolResultTest {
     assertThat(result).isNotNull();
     assertThat(result.isError()).isFalse();
     assertThat(result.toCallToolResult().content()).singleElement().isInstanceOfSatisfying(McpSchema.TextContent.class,
-      content -> assertThat(content.text()).isEqualTo("{\"value\":\"" + value + "\"}"));
+      content -> assertThat(content.text()).isEqualTo("{\"value\":\"" + jsonValue + "\"}"));
     assertThat(Tool.Result.successIfFits(response, jsonBytes - 1)).isNull();
   }
 }
