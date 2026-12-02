@@ -152,6 +152,15 @@ class ArchitectureSetToolTests {
     assertThat(IntendedModels.diff(original, reordered).isEmpty()).isTrue();
   }
 
+  @Test
+  void it_should_report_duplicate_pattern_counts_in_a_group_change() {
+    var original = IntendedModels.parse(INTENDED_JAVA_MODEL);
+    var duplicates = IntendedModels.parse(INTENDED_JAVA_MODEL.replace("\"app:**\"", "\"app:**\", \"app:**\""));
+
+    assertThat(IntendedModels.diff(duplicates, original).changed())
+      .containsExactly("java group app patterns [app:**, app:**] -> patterns [app:**]");
+  }
+
   private static final String PATH = ArchitectureApi.INTENDED_ARCHITECTURES_PATH + "?projectId=" + MAIN_BRANCH_ID;
   private static final String MODEL_PATH = ArchitectureApi.INTENDED_ARCHITECTURES_PATH + "/11111111-1111-4111-8111-111111111111";
   private static final String NEXT = INTENDED_JAVA_MODEL.replace("domain", "infra");
@@ -299,22 +308,27 @@ class ArchitectureSetToolTests {
   }
 
   @SonarQubeMcpServerTest
-  void it_should_apply_changes_to_duplicate_entries_even_when_the_summary_collapses_them(SonarQubeMcpServerTestHarness harness) {
+  void it_should_report_duplicate_constraint_removal_alongside_a_group_edit(SonarQubeMcpServerTestHarness harness) {
     var models = JsonParser.parseString(INTENDED_JAVA_MODEL).getAsJsonArray();
     var constraints = models.get(0).getAsJsonObject().getAsJsonArray("constraints");
     constraints.add(constraints.get(0).deepCopy());
     var before = models.toString();
     var revision = IntendedRevision.of(IntendedModels.parse(before));
+    var next = INTENDED_JAVA_MODEL.replace("app:com.acme.web.**", "app:com.acme.http.**");
     stored(harness, before);
-    stubPatch(harness, INTENDED_JAVA_MODEL);
+    stubPatch(harness, next);
 
-    var preview = set(harness, INTENDED_JAVA_MODEL, true, revision);
+    var preview = set(harness, next, true, revision);
 
     assertThat(preview.isError()).isFalse();
-    assertThat(textOf(preview)).contains("Model differences outside the change summary.");
+    var diff = JsonParser.parseString(textOf(preview)).getAsJsonObject().getAsJsonObject("diff");
+    assertThat(diff.getAsJsonArray("removed")).singleElement()
+      .satisfies(entry -> assertThat(entry.getAsString()).isEqualTo("java constraint app/web -> app/domain (1 of 2 copies)"));
+    assertThat(diff.getAsJsonArray("changed")).singleElement()
+      .satisfies(entry -> assertThat(entry.getAsString()).contains("java group app/web", "app:com.acme.http.**"));
     assertWrites(harness, 0, 0);
 
-    var result = set(harness, INTENDED_JAVA_MODEL, false, revision);
+    var result = set(harness, next, false, revision);
 
     assertThat(result.isError()).isFalse();
     assertThat(textOf(result)).contains("replaced");

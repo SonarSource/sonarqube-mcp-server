@@ -153,7 +153,7 @@ public class ArchitectureSetTool extends Tool {
 
   private static Diff previewDiff(List<IntendedArchitecture> stored, List<IntendedArchitecture> next) {
     var diff = IntendedModels.diff(stored, next);
-    // The summary groups entries by key and can hide changes in their multiplicity.
+    // Repeated perspective or group keys can still hide changes from the summary.
     if (diff.isEmpty() && !IntendedArchitectureReplacement.sameModels(stored, next)) {
       return new Diff(List.of(), List.of(), List.of("Model differences outside the change summary."));
     }

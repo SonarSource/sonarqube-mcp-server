@@ -27,16 +27,15 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.sonarsource.sonarqube.mcp.serverapi.architecture.response.IntendedArchitecture;
+import org.sonarsource.sonarqube.mcp.serverapi.architecture.response.IntendedArchitecture.Constraint;
 import org.sonarsource.sonarqube.mcp.tools.architecture.ArchitectureSetToolResponse.Diff;
 
 /**
@@ -303,8 +302,7 @@ final class IntendedModels {
     }
     model.groups().keySet().stream().filter(key -> other == null || !other.groups().containsKey(key))
       .forEach(key -> removed.add(language + GROUP_DESCRIPTION + String.join("/", key)));
-    model.constraints().stream().filter(constraint -> other == null || !other.constraints().contains(constraint))
-      .forEach(constraint -> removed.add(language + " constraint " + describe(constraint)));
+    collectConstraintDifferences(language, model, other, removed);
   }
 
   private static void collectAddedAndChanged(String language, IndexedModel model, @Nullable IndexedModel other,
@@ -323,8 +321,18 @@ final class IntendedModels {
     }
     model.groups().forEach((key, group) -> collectGroupChanges(language, key, group,
       other == null ? null : other.groups().get(key), added, changed));
-    model.constraints().stream().filter(constraint -> other == null || !other.constraints().contains(constraint))
-      .forEach(constraint -> added.add(language + " constraint " + describe(constraint)));
+    collectConstraintDifferences(language, model, other, added);
+  }
+
+  private static void collectConstraintDifferences(String language, IndexedModel model, @Nullable IndexedModel other, List<String> differences) {
+    var otherCounts = other == null ? Map.<Constraint, Integer>of() : other.constraints();
+    model.constraints().forEach((constraint, count) -> {
+      var extra = count - otherCounts.getOrDefault(constraint, 0);
+      if (extra > 0) {
+        var copies = count == 1 ? "" : (" (" + extra + " of " + count + " copies)");
+        differences.add(language + " constraint " + describe(constraint) + copies);
+      }
+    });
   }
 
   private static void collectGroupChanges(String language, List<String> key, GroupSettings group, @Nullable GroupSettings previous,
@@ -340,14 +348,14 @@ final class IntendedModels {
     }
   }
 
-  private record IndexedModel(@Nullable String type, Map<List<String>, GroupSettings> groups, Set<IntendedArchitecture.Constraint> constraints,
+  private record IndexedModel(@Nullable String type, Map<List<String>, GroupSettings> groups, Map<Constraint, Integer> constraints,
     @Nullable String label, @Nullable String description) {
   }
 
   /**
-   * Keeps label segments distinct from path separators, with absent flags read as false and patterns as an unordered set.
+   * Uses false for absent flags and sorts patterns while preserving duplicate entries.
    */
-  private record GroupSettings(Set<String> patterns, boolean isInterface, boolean interfaceAccess, @Nullable String description, @Nullable String patternId) {
+  private record GroupSettings(List<String> patterns, boolean isInterface, boolean interfaceAccess, @Nullable String description, @Nullable String patternId) {
     @Override
     public String toString() {
       return "patterns " + patterns + (isInterface ? ", interface" : "") + (interfaceAccess ? ", interfaceAccess" : "")
@@ -360,7 +368,8 @@ final class IntendedModels {
     for (var model : models) {
       var groups = new LinkedHashMap<List<String>, GroupSettings>();
       indexGroups(nullToEmpty(model.groups()), List.of(), groups);
-      var constraints = new LinkedHashSet<>(nullToEmpty(model.constraints()));
+      var constraints = new LinkedHashMap<Constraint, Integer>();
+      nullToEmpty(model.constraints()).forEach(constraint -> constraints.merge(constraint, 1, Integer::sum));
       indexed.put(Arrays.asList(model.language(), model.type()), new IndexedModel(model.type(), groups, constraints, model.label(), model.description()));
     }
     return indexed;
@@ -370,7 +379,7 @@ final class IntendedModels {
     for (var group : groups) {
       var path = new ArrayList<>(parentPath);
       path.add(group.label());
-      index.put(List.copyOf(path), new GroupSettings(new TreeSet<>(nullToEmpty(group.patterns())), Boolean.TRUE.equals(group.isInterface()),
+      index.put(List.copyOf(path), new GroupSettings(nullToEmpty(group.patterns()).stream().sorted().toList(), Boolean.TRUE.equals(group.isInterface()),
         Boolean.TRUE.equals(group.interfaceAccess()), group.description(), group.patternId() == null ? null : group.patternId().toLowerCase(Locale.ROOT)));
       if (group.patternId() == null) {
         indexGroups(nullToEmpty(group.groups()), path, index);
@@ -378,7 +387,7 @@ final class IntendedModels {
     }
   }
 
-  private static String describe(IntendedArchitecture.Constraint constraint) {
+  private static String describe(Constraint constraint) {
     return describeEndpoint(constraint.from()) + " -> " + describeEndpoint(constraint.to());
   }
 
