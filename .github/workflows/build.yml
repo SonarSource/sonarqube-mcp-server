@@ -22,6 +22,8 @@ permissions:
 
 jobs:
   build:
+    # The Build job and its dependent jobs use Vault credentials.
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: sonar-s
     name: Build
     outputs:
@@ -111,16 +113,41 @@ jobs:
           SONARCLOUD_IT_TOKEN: ${{ steps.vault_it_token.outputs.vault && fromJSON(steps.vault_it_token.outputs.vault).SONARCLOUD_IT_TOKEN || '' }}
           DOWNLOADED_JAR_PATH: ${{ github.workspace }}/downloaded-plugin/sonarqube-mcp-server.jar
         run: |
-          ./gradlew :its:cleanIntegrationTest :its:integrationTest --tests "org.sonarsource.sonarqube.mcp.its.${{ matrix.test_class }}" --info
+          if ! ./gradlew :its:cleanIntegrationTest :its:integrationTest --tests "org.sonarsource.sonarqube.mcp.its.${{ matrix.test_class }}" >/dev/null 2>&1; then
+            printf '%s\n' 'Integration tests failed. Reproduce this suite locally for detailed diagnostics.' >&2
+            exit 1
+          fi
 
-      - name: Upload integration test reports
+      # Raw reports can include live service responses or subprocess output.
+      - name: Write public integration test summary
+        if: always()
+        run: |
+          python3 - <<'PYTHON'
+          import json
+          import os
+          import re
+          from pathlib import Path
+          from xml.etree import ElementTree
+
+          totals = dict.fromkeys(("tests", "failures", "errors", "skipped"), 0)
+          for report in Path("its/build/test-results/integrationTest").glob("TEST-*.xml"):
+              root = ElementTree.parse(report).getroot()
+              for key in totals:
+                  count = root.attrib.get(key, "")
+                  if not re.fullmatch(r"[0-9]{1,8}", count):
+                      raise SystemExit("Integration test report contains an invalid count.")
+                  totals[key] += int(count)
+          summary = json.dumps(totals)
+          print(summary)
+          Path(os.environ["RUNNER_TEMP"], "integration-summary.json").write_text(summary + "\n")
+          PYTHON
+
+      - name: Upload integration test summary
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
-          name: integration-test-reports-${{ matrix.name }}
-          path: |
-            its/build/test-results/integrationTest/
-            its/build/reports/tests/integrationTest/
+          name: integration-test-summary-${{ matrix.name }}
+          path: ${{ runner.temp }}/integration-summary.json
           if-no-files-found: error
 
   promote:
