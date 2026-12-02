@@ -16,23 +16,30 @@ The Server build must expose the public `/api/v2/components/projects` lookup and
 
   Malformed or incomplete Architecture responses are reported as API errors with validation details. These errors do not infer an unsupported deployment or recommend an upgrade. Authentication, permission, missing-resource and server errors retain their own context; empty results alone are not errors. These diagnostics do not probe versions or make additional requests.
 
-  Current graph reads are limited to two concurrent calls per tool instance. Additional calls wait up to five seconds for capacity before returning a busy error. Each accepted call still downloads and processes the full selected graph.
+  Current graph reads are limited to two concurrent calls per tool instance. Additional calls wait up to five seconds for capacity before returning a busy error. Each accepted call downloads the full selected graph. Missing required fields, inconsistent counts, duplicate node IDs and dangling edges fail the read before slicing.
 
   Parameters:
   - `target` - `current`, `intended`, `directives`, `findings` or `summary` - _Required Enum_
   - `projectKey` - The project key - _Required String_ _(Ignored when `SONARQUBE_PROJECT_KEY` is defined)_
   - `organization` - SonarQube Cloud organization key when none is configured; required for `current`, `findings` and `summary` - _Optional String_
-  - `component` - Exact returned current node key (Java: `module:package`) or intended group key (labels joined by `/`); no wildcards; top level when omitted - _String_
+  - `component` - Exact returned current node key (Java: `module:package`) or intended group key (labels joined by `/`); findings use an exact node key on the requested page - _String_
   - `depth` - Levels below the start (1–64); default 1 for `current`, all levels when omitted for `intended` - _Integer_
   - `language` - `java`, `cs`, `js`, `ts` or `py`; current/intended/findings/summary only - _String_
   - `directiveId` - Directives only: full record, including description, by UUID; cannot be combined with paging - _String_
   - `category` - Findings only: `deviation`, `flaw` or `smell` - _Enum_
   - `type` - Findings only: `structuralDeviation`, `relationshipDeviation`, `assertionDeviation`, `tangle`, `oversizedComponent`, `weakTangle` or `splitResponsibility` - _Enum_
-  - `from` / `to` - Current only: exact source/destination keys including descendants; supply both without `component` - _String_
+  - `from` / `to` - Current uses exact source/destination keys including descendants. Findings match exact relationship or assertion endpoints on this page. Supply both without `component` - _String_
+  - `cursor` - Findings only: continuation from `nextCursor`; excludes filters, selectors and pagination - _String_
   - `pageIndex` - Directives, findings or current from/to queries; starts at 1, default 1 - _Integer_
-  - `pageSize` - Current from/to: default/maximum 20; directives: default/maximum 50; findings: default 50, maximum 1000, or 0 for count only - _Integer_
+  - `pageSize` - Current from/to: default/maximum 20; directives: default/maximum 50; findings: default/maximum 50, or 0 for count only - _Integer_
 
-  Findings filters combine with AND. Each row contains `type`, `category`, `language`, `details` and `files`; no finding ID or detail lookup is available. Assertion deviation details contain `assertionName`, `fromNodeKey`, `toNodeKey` and `dependencyCount`. Servers that don't report assertion deviations yet return no rows of this type. Empty results mean no findings are visible, rather than proof that a project is healthy. Both Cloud and Server use organization and main-branch context, without the Server project UUID lookup used by intended architecture and directives. The pending follow-up in [#693](https://github.com/SonarSource/sonarqube-mcp-server/pull/693) rejects incompatible category/type pairs before backend requests, refuses Findings reads before main-branch analysis, validates returned rows against active filters, identifies active filters for zero results, and gives a last-page hint. With #693, unsupported future types, languages and deviation reasons are omitted with an explicit `skippedFindings` count only when they match any active filters; backend totals stay unchanged. Malformed known findings still fail, so omitted future rows do not imply a clean or complete analysis.
+  Findings combine category, type and language filters before backend pagination. Assertion deviation details contain `assertionName`, `fromNodeKey`, `toNodeKey` and `dependencyCount`. Both deployments read the analyzed main branch. Unsupported rows are omitted with a `skippedFindings` count. A malformed known finding fails the read.
+
+  A preview includes up to 10 files and 10 tangle node keys per finding. Component and endpoint selectors apply only to the requested page. The backend total includes all rows matching the backend filters.
+
+  To read the rest of a finding, pass its `nextCursor` to `architecture_get` with `target: findings`, the same project and its organization when required. Omit selectors, pagination and filters. Append each chunk at its zero-based offsets until `nextCursor` is absent. Each chunk includes up to 100 entries per list and preserves order and duplicates.
+
+  Each continuation rereads the original backend page with the caller's credentials and checks the complete finding against its fingerprint. Refresh the listing if the finding has changed or left that page. The limits count entries, so long paths and keys can still produce large responses. The backend still returns its full page on each call.
 
 - **architecture_set** - Replace the whole intended model or create, update and delete explicit project directives. For intended models, start from an unfiltered `architecture_get` response. Use `dryRun: true` to review changes. Hidden when `SONARQUBE_READ_ONLY=true`. OAuth requires both read and write scopes.
 
