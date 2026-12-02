@@ -67,8 +67,11 @@ class ArchitectureDirectiveContractTests {
     assertThat(read.inputSchema()).containsEntry("required", List.of("target", "projectKey")).containsEntry("additionalProperties", false);
     assertThat(readProperties.get("target")).containsEntry("enum", List.of("current", "intended", "directives", "findings", "summary"));
     assertThat(readProperties.get("language")).containsEntry("enum", List.of("java", "cs", "js", "ts", "py"));
-    for (var name : List.of("organization", "target", "projectKey", "component", "language", "directiveId", "type", "category", "from", "to", "cursor")) {
+    for (var name : List.of("organization", "target", "projectKey", "language", "directiveId", "type", "category", "cursor")) {
       assertThat(readProperties.get(name)).containsEntry("type", "string");
+    }
+    for (var name : List.of("component", "from", "to")) {
+      assertThat(readProperties.get(name)).containsEntry("type", List.of("string", "null"));
     }
     assertThat(readProperties.get("depth")).containsEntry("type", "integer").containsEntry("minimum", 1).containsEntry("maximum", 64);
     assertThat(readProperties.get("pageIndex")).containsEntry("type", "integer").containsEntry("minimum", 1).doesNotContainKey("maximum");

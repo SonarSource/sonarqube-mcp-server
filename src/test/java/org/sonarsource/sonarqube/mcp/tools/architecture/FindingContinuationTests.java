@@ -183,8 +183,11 @@ class FindingContinuationTests {
       if (!result.has("nextCursor")) {
         break;
       }
-      var continued = client.callTool(ArchitectureGetTool.TOOL_NAME,
-        Map.of("target", "findings", "cursor", result.get("nextCursor").getAsString()));
+      var continuation = new HashMap<String, Object>(Map.of("target", "findings", "cursor", result.get("nextCursor").getAsString()));
+      continuation.put("component", null);
+      continuation.put("from", null);
+      continuation.put("to", null);
+      var continued = client.callTool(ArchitectureGetTool.TOOL_NAME, continuation);
       assertThat(continued.isError()).as(textOf(continued)).isFalse();
       result = JsonParser.parseString(textOf(continued)).getAsJsonObject().getAsJsonArray("findings").get(0).getAsJsonObject();
     }

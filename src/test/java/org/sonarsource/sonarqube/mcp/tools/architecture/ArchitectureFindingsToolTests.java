@@ -83,6 +83,25 @@ class ArchitectureFindingsToolTests {
   }
 
   @Test
+  void it_should_treat_null_finding_selectors_as_omitted() {
+    stubMainBranch(harness);
+    var backend = harness.getMockSonarQubeServer();
+    backend.stubFor(get(PATH + SCOPE + "&pageIndex=1&pageSize=50").willReturn(okJson(page(DEVIATION, 1, 50, 1))));
+    var client = harness.newClient(CLOUD_ENV);
+    var arguments = new HashMap<String, Object>(Map.of("target", "findings", "projectKey", "my_project"));
+    var unfiltered = client.callTool(ArchitectureGetTool.TOOL_NAME, arguments);
+    arguments.put("component", null);
+    arguments.put("from", null);
+    arguments.put("to", null);
+
+    var result = client.callTool(ArchitectureGetTool.TOOL_NAME, arguments);
+
+    assertThat(unfiltered.isError()).as(textOf(unfiltered)).isFalse();
+    assertThat(result.isError()).as(textOf(result)).isFalse();
+    assertResultEquals(result, textOf(unfiltered));
+  }
+
+  @Test
   void it_should_combine_filters_and_preserve_repeated_findings_without_ids() {
     stubMainBranch(harness);
     harness.getMockSonarQubeServer().stubFor(get(PATH + SCOPE + "&category=deviation&type=structuralDeviation&language=java&pageIndex=1&pageSize=50")

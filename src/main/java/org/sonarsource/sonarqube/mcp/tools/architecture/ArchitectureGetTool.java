@@ -94,10 +94,10 @@ public class ArchitectureGetTool extends Tool {
           + "findings: deviations, flaws and smells (category, type, language); "
           + "summary: finding counts and available coverage per language (main branch); "
           + "pageIndex/pageSize apply to directives and findings or current from/to queries.")
-      .addStringProperty(FROM_PROPERTY, "Source key for current dependencies or findings on this page. Requires to and excludes component.")
-      .addStringProperty(TO_PROPERTY, "Destination key; requires from. Current includes descendants.")
+      .addNullableStringProperty(FROM_PROPERTY, "Source key for current dependencies or findings on this page. Requires to and excludes component.")
+      .addNullableStringProperty(TO_PROPERTY, "Destination key; requires from. Current includes descendants.")
       .addProjectKeyProperty(ToolParameters.PROJECT_KEY, configuredProjectKey)
-      .addStringProperty(COMPONENT_PROPERTY, "Exact key from this tool, not a wildcard (Java current: module:package). "
+      .addNullableStringProperty(COMPONENT_PROPERTY, "Exact key from this tool, not a wildcard (Java current: module:package). "
         + "Intended: group labels joined by /. Findings: node key filter on this page. Top level when omitted."
         + (isSonarQubeCloud ? " Current keys: Java/C# namespace_graph; JS/TS/Python file_graph; default_perspective." : ""))
       .addIntegerProperty(DEPTH_PROPERTY, "Levels below the start (1..64). Default 1 for current; all levels for intended when omitted.", 1, MAX_DEPTH)
@@ -256,17 +256,20 @@ public class ArchitectureGetTool extends Tool {
 
   private static void validateCursorArguments(Arguments arguments, String target) {
     var allowed = Set.of(TARGET_PROPERTY, ToolParameters.PROJECT_KEY, ToolParameters.ORGANIZATION, CURSOR_PROPERTY);
-    if (!FINDINGS.equals(target) || !allowed.containsAll(arguments.toMap().keySet())) {
+    var parameters = arguments.toMap();
+    parameters.values().removeIf(Objects::isNull);
+    if (!FINDINGS.equals(target) || !allowed.containsAll(parameters.keySet())) {
       throw new IllegalArgumentException("Use cursor only with target findings and any projectKey and organization arguments from the listing.");
     }
   }
 
   @Nullable
   private static String exactFindingKey(Arguments arguments, String name) {
-    if (!arguments.toMap().containsKey(name)) {
+    var value = arguments.toMap().get(name);
+    if (value == null) {
       return null;
     }
-    if (arguments.toMap().get(name) instanceof String key) {
+    if (value instanceof String key) {
       return key;
     }
     throw new IllegalArgumentException(name + " must be a string containing the exact finding key.");
@@ -393,16 +396,17 @@ public class ArchitectureGetTool extends Tool {
   }
 
   private static @Nullable DependencyQuery.Selection dependencySelection(Arguments arguments, String target, @Nullable String component) {
-    var from = arguments.getOptionalString(FROM_PROPERTY);
-    var to = arguments.getOptionalString(TO_PROPERTY);
-    if (!arguments.toMap().containsKey(FROM_PROPERTY) && !arguments.toMap().containsKey(TO_PROPERTY)) {
+    var parameters = arguments.toMap();
+    if (parameters.get(FROM_PROPERTY) == null && parameters.get(TO_PROPERTY) == null) {
       return null;
     }
+    var from = arguments.getOptionalString(FROM_PROPERTY);
+    var to = arguments.getOptionalString(TO_PROPERTY);
     if (!CURRENT.equals(target) || from == null || to == null || component != null) {
       throw new IllegalArgumentException("Use both from and to with target current, without component.");
     }
     for (var field : List.of(ToolParameters.PAGE_INDEX, ToolParameters.PAGE_SIZE)) {
-      var value = arguments.toMap().get(field);
+      var value = parameters.get(field);
       if (value != null && !(value instanceof Number) && !(value instanceof String string && !string.isBlank())) {
         throw new IllegalArgumentException(field + " must be an integer.");
       }
