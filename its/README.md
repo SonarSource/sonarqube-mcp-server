@@ -151,3 +151,15 @@ advanced analysis through the packaged MCP server.
 ```bash
 ./gradlew :its:integrationTest --tests '*StagingVortexITest'
 ```
+
+## Vortex dependency checks against Staging
+
+`StagingVortexDependencyITest` checks a known Maven package version through
+the packaged MCP server and Linux Context Augmentation binary. It reads
+advisory data using a temporary private staging project with an analyzed
+main branch. Teardown deletes the project. The package is identified by
+its Package URL.
+
+```bash
+./gradlew :its:integrationTest --tests '*StagingVortexDependencyITest'
+```
