@@ -10,10 +10,9 @@ on:
   merge_group:
   workflow_dispatch:
 
-# Workflow-level concurrency
+# Let running staging tests finish and remove the resources they created.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.ref_name != github.event.repository.default_branch }}
 
 # Required permissions for Vault OIDC and repo operations
 permissions:
@@ -107,7 +106,7 @@ jobs:
           SONARCLOUD_IT_TOKEN: ${{ steps.vault_it_token.outputs.vault && fromJSON(steps.vault_it_token.outputs.vault).SONARCLOUD_IT_TOKEN || '' }}
           DOWNLOADED_JAR_PATH: ${{ github.workspace }}/downloaded-plugin/sonarqube-mcp-server.jar
         run: |
-          if ! ./gradlew :its:cleanIntegrationTest :its:integrationTest --tests "org.sonarsource.sonarqube.mcp.its.${{ matrix.test_class }}" >/dev/null 2>&1; then
+          if ! ./gradlew --no-scan :its:cleanIntegrationTest :its:integrationTest --tests "org.sonarsource.sonarqube.mcp.its.${{ matrix.test_class }}" >/dev/null 2>&1; then
             printf '%s\n' 'Integration tests failed. Reproduce this suite locally for detailed diagnostics.' >&2
             exit 1
           fi
