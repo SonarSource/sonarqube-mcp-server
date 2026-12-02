@@ -121,3 +121,13 @@ The test user needs permission to administer issues in its project.
 ```bash
 ./gradlew :its:integrationTest --tests '*StagingIssueTriageITest'
 ```
+
+## Webhook tools against Staging
+
+`StagingWebhooksITest` creates and lists a project webhook through MCP.
+The test uses a reserved callback hostname and does not analyze the project,
+so it does not trigger a delivery. Teardown deletes the webhook and project.
+
+```bash
+./gradlew :its:integrationTest --tests '*StagingWebhooksITest'
+```
