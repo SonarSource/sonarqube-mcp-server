@@ -50,7 +50,8 @@ final class SonarCloudStagingProject implements AutoCloseable {
 
   private static final Path SAMPLE_PROJECT = Path.of("projects", "mcp-staging-java");
   private static final List<String> SAMPLE_FILES = List.of("pom.xml", FILE_PATH,
-    "src/main/java/sample/DailyReport.java", "src/main/java/sample/WeeklyReport.java");
+    "src/main/java/sample/DailyReport.java", "src/main/java/sample/WeeklyReport.java",
+    "src/main/java/sample/architecture/consumer/ReportConsumer.java", "src/main/java/sample/architecture/model/ReportModel.java");
   private static final String PROJECTS_CREATE = "/api/projects/create";
   private static final String PROJECTS_DELETE = "/api/projects/delete";
   private static final String RENAME_MAIN_BRANCH = "/api/project_branches/rename";
