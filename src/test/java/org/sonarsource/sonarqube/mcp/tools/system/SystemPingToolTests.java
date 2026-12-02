@@ -127,6 +127,20 @@ class SystemPingToolTests {
         }""");
       assertThat(server.countRequestsContaining(SystemApi.PING_PATH)).isEqualTo(2);
     }
+
+    @SonarQubeMcpServerTest
+    void it_should_report_unauthorized_when_the_authenticated_ping_is_also_rejected(SonarQubeMcpServerTestHarness harness) {
+      var server = harness.getMockSonarQubeServer();
+      server.stubFor(get(SystemApi.PING_PATH).willReturn(aResponse().withStatus(HttpStatus.SC_UNAUTHORIZED)));
+      var mcpClient = harness.newClient();
+
+      var result = mcpClient.callTool(SystemPingTool.TOOL_NAME);
+
+      assertThat(result.isError()).isTrue();
+      assertThat(result.content()).singleElement().isInstanceOfSatisfying(McpSchema.TextContent.class,
+        content -> assertThat(content.text()).contains("Not authorized. Please check server credentials."));
+      assertThat(server.countRequestsContaining(SystemApi.PING_PATH)).isEqualTo(2);
+    }
   }
 
 }
