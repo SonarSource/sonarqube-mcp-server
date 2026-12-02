@@ -131,3 +131,12 @@ so it does not trigger a delivery. Teardown deletes the webhook and project.
 ```bash
 ./gradlew :its:integrationTest --tests '*StagingWebhooksITest'
 ```
+
+## Duplication tools against Staging
+
+`StagingDuplicationITest` analyzes two files that contain a duplicated block
+and verifies file discovery and duplication details through MCP.
+
+```bash
+./gradlew :its:integrationTest --tests '*StagingDuplicationITest'
+```
