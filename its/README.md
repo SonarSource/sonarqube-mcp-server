@@ -140,3 +140,12 @@ and verifies file discovery and duplication details through MCP.
 ```bash
 ./gradlew :its:integrationTest --tests '*StagingDuplicationITest'
 ```
+
+## Architecture reads against Staging
+
+`StagingArchitectureITest` analyzes a Java dependency across two packages,
+then reads the current graph and summary through MCP.
+
+```bash
+./gradlew :its:integrationTest --tests '*StagingArchitectureITest'
+```
