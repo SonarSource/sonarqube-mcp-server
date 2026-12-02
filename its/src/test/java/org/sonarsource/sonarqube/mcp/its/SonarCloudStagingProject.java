@@ -68,15 +68,16 @@ final class SonarCloudStagingProject implements AutoCloseable {
   }
 
   static SonarCloudStagingProject create() throws IOException, InterruptedException {
-    return createWithWorkspace(null);
+    return createWithWorkspace(null, List.of());
   }
 
-  static SonarCloudStagingProject createAnalyzed(Path workspace) throws IOException, InterruptedException {
-    return createWithWorkspace(workspace);
+  static SonarCloudStagingProject createAnalyzed(Path workspace, String... additionalFiles) throws IOException, InterruptedException {
+    return createWithWorkspace(workspace, List.of(additionalFiles));
   }
 
-  private static SonarCloudStagingProject createWithWorkspace(@Nullable Path workspace) throws IOException, InterruptedException {
-    var project = new SonarCloudStagingProject(workspace == null ? null : prepareGitWorkspace(workspace));
+  private static SonarCloudStagingProject createWithWorkspace(@Nullable Path workspace, List<String> additionalFiles)
+    throws IOException, InterruptedException {
+    var project = new SonarCloudStagingProject(workspace == null ? null : prepareGitWorkspace(workspace, additionalFiles));
     try {
       project.provision();
       if (workspace != null) {
@@ -107,14 +108,18 @@ final class SonarCloudStagingProject implements AutoCloseable {
     return requireNonNull(revision, "The staging project has no analyzed revision");
   }
 
-  private static String prepareGitWorkspace(Path workspace) throws IOException, InterruptedException {
-    for (var file : List.of("pom.xml", FILE_PATH)) {
+  private static String prepareGitWorkspace(Path workspace, List<String> additionalFiles) throws IOException, InterruptedException {
+    var files = new ArrayList<>(List.of("pom.xml", FILE_PATH));
+    files.addAll(additionalFiles);
+    for (var file : files) {
       var destination = workspace.resolve(file);
       Files.createDirectories(destination.getParent());
       Files.copy(SAMPLE_PROJECT.resolve(file), destination);
     }
     git(workspace, "init", "--quiet", "--initial-branch=" + MAIN_BRANCH, "--template=");
-    git(workspace, "add", "--", "pom.xml", FILE_PATH);
+    var add = new ArrayList<>(List.of("add", "--"));
+    add.addAll(files);
+    git(workspace, add.toArray(String[]::new));
     git(workspace, "-c", "user.name=MCP Staging Fixture", "-c", "user.email=mcp-staging-fixture@example.invalid",
       "commit", "--quiet", "--no-gpg-sign", "-m", "Seed staging analysis fixture");
     return git(workspace, "rev-parse", "HEAD");
