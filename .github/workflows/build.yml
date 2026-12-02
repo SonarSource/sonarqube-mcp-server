@@ -86,6 +86,8 @@ jobs:
             test_class: StagingVortexITest
           - name: Staging Architecture Findings
             test_class: StagingArchitectureFindingsITest
+          - name: Staging Vortex Navigation
+            test_class: StagingVortexNavigationITest
           - name: ProxiedServer
             test_class: ProxiedServerITest
     steps:
