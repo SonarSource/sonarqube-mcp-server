@@ -70,6 +70,8 @@ jobs:
             test_class: StagingEnterpriseITest
           - name: Staging Duplication
             test_class: StagingDuplicationITest
+          - name: Staging File Coverage
+            test_class: StagingFileCoverageITest
           - name: ProxiedServer
             test_class: ProxiedServerITest
     steps:
