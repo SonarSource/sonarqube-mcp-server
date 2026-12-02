@@ -136,6 +136,23 @@ class ShowSecurityHotspotToolTests {
     }
 
     @SonarQubeMcpServerTest
+    void it_should_return_no_comments_when_the_server_review_comment_field_is_empty(SonarQubeMcpServerTestHarness harness) {
+      var hotspotKey = "server-hotspot";
+      var details = JsonParser.parseString(generateHotspotDetails(hotspotKey)).getAsJsonObject();
+      details.remove("comments");
+      details.add("comment", JsonParser.parseString("[]"));
+      harness.getMockSonarQubeServer().stubFor(get(HotspotsApi.SHOW_PATH + "?hotspot=" + hotspotKey)
+        .willReturn(aResponse().withResponseBody(Body.fromJsonBytes(details.toString().getBytes(StandardCharsets.UTF_8)))));
+
+      var result = harness.newClient().callTool(ShowSecurityHotspotTool.TOOL_NAME,
+        Map.of(ShowSecurityHotspotTool.HOTSPOT_KEY_PROPERTY, hotspotKey));
+
+      assertThat(result.isError()).isFalse();
+      var text = ((McpSchema.TextContent) result.content().getFirst()).text();
+      assertThat(JsonParser.parseString(text).getAsJsonObject().getAsJsonArray("comments")).isEmpty();
+    }
+
+    @SonarQubeMcpServerTest
     void it_should_show_hotspot_details(SonarQubeMcpServerTestHarness harness) {
       var hotspotKey = "AXJMFm6ERa2AinNL_0fP";
       harness.getMockSonarQubeServer().stubFor(get(HotspotsApi.SHOW_PATH + "?hotspot=" + hotspotKey)
