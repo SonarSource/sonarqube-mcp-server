@@ -147,3 +147,13 @@ advanced analysis through the packaged MCP server.
 ```bash
 ./gradlew :its:integrationTest --tests '*StagingVortexITest'
 ```
+
+## Vortex workspace navigation with Staging entitlement
+
+`StagingVortexNavigationITest` uses the native Linux binary and staging
+entitlement. CAG reads a temporary Java workspace for signature and body
+search, source, call flows, type hierarchy, and references.
+
+```bash
+./gradlew :its:integrationTest --tests '*StagingVortexNavigationITest'
+```
