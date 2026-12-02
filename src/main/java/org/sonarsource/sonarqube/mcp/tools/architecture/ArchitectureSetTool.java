@@ -29,6 +29,7 @@ import org.sonarsource.sonarqube.mcp.tools.ToolCapabilities;
 import org.sonarsource.sonarqube.mcp.tools.ToolAvailability;
 import org.sonarsource.sonarqube.mcp.tools.ToolDefinitionBuilder;
 import org.sonarsource.sonarqube.mcp.tools.ToolParameters;
+import org.sonarsource.sonarqube.mcp.tools.architecture.ArchitectureSetToolResponse.Diff;
 
 public class ArchitectureSetTool extends Tool {
 
@@ -38,6 +39,20 @@ public class ArchitectureSetTool extends Tool {
   public static final String REVISION_PROPERTY = "revision";
 
   private static final ToolAvailability REGISTRATION_AVAILABILITY = ToolAvailability.inCategory(ToolCategory.ARCHITECTURE).requires(ToolCapabilities::architecture);
+
+  private static final String INTENDED_MODEL_DESCRIPTION = """
+    Intended: full response or perspectives array; an empty complete model deletes it.
+    Perspective: {type: file|namespace, language: java|cs|js|ts|py, label?, description?, groups, constraints: [{from,to}]}.
+    Group: {label, patterns?: [string], groups?, interface?, interfaceAccess?, description?, patternId?: uuid}.
+    Constraints use exact sibling paths. SonarQube validates intended models on write.
+    """;
+  private static final String DIRECTIVE_MODEL_DESCRIPTION = """
+    Directives: {create: [directives], update: [{id, ...changed directive fields}], delete: [{id}]}; updates are flat objects.
+    Directive: type REMOVE_EDGE|RENAME_NODE|MOVE_NODE, ecosystem java|cs|js|ts|py, graphType file_graph|namespace_graph,
+    fromNodeKey/toNodeKey from architecture_get current.
+    toNodeKey for MOVE_NODE: existing destination container; for RENAME_NODE: new complete key.
+    graphPerspective defaults to default_perspective, optional description.
+    """;
 
   private final ServerApiProvider serverApiProvider;
   private final CurrentGraphReads currentReads;
@@ -56,13 +71,8 @@ public class ArchitectureSetTool extends Tool {
       .setDescription("Replace intended architecture (omitted content is removed), or create, update or delete explicit project directives.")
       .addProjectKeyProperty(ToolParameters.PROJECT_KEY, configuredProjectKey)
       .addRequiredEnumProperty("target", new String[] {"intended", ArchitectureGetTool.DIRECTIVES}, "intended: replace model; directives: explicit CRUD operations.")
-      .addRequiredStringProperty(MODEL_PROPERTY, "Intended: full response or models array; an empty complete model deletes it. Directives: "
-        + "{create: [directives], update: [{id, ...changed directive fields}], delete: [{id}]}; updates are flat objects. "
-        + "Directive: type REMOVE_EDGE|RENAME_NODE|MOVE_NODE, ecosystem java|cs|js|ts|py, "
-        + "graphType file_graph|namespace_graph, fromNodeKey/toNodeKey from architecture_get current. "
-        + "toNodeKey for MOVE_NODE: existing destination container; for RENAME_NODE: new complete key. "
-        + "graphPerspective defaults to default_perspective, optional description.")
-      .addRequiredBooleanProperty(DRY_RUN_PROPERTY, "true to only validate and list the changes, false to write them.")
+      .addRequiredStringProperty(MODEL_PROPERTY, INTENDED_MODEL_DESCRIPTION + DIRECTIVE_MODEL_DESCRIPTION)
+      .addRequiredBooleanProperty(DRY_RUN_PROPERTY, "true to preview without writing, false to apply.")
       .addStringProperty(REVISION_PROPERTY, "Revision from architecture_get intended; defaults to the model response revision. "
         + "Required to clear the whole model; a mismatch prevents writing.")
       .build(),
@@ -99,10 +109,6 @@ public class ArchitectureSetTool extends Tool {
     var next = IntendedModels.parse(model);
     IntendedModels.checkProject(model, projectKey);
     var revision = revision(arguments, model);
-    var invalidReason = IntendedModels.invalidReason(next);
-    if (invalidReason != null) {
-      throw new IllegalArgumentException(invalidReason);
-    }
     var serverApi = serverApiProvider.get(arguments.getOptionalString(ToolParameters.ORGANIZATION));
     var projectId = ArchitectureProjectContext.projectId(serverApi, projectKey);
     var api = serverApi.architectureApi();
@@ -115,8 +121,7 @@ public class ArchitectureSetTool extends Tool {
       throw new IllegalArgumentException("Clearing the whole intended architecture needs the revision from " + ArchitectureGetTool.TOOL_NAME
         + " with target intended. Run a dry run first and pass that revision. Nothing was changed.");
     }
-    var current = stored;
-    var diff = IntendedModels.diff(current, next);
+    var diff = previewDiff(stored, next);
     var warnings = new ArrayList<String>();
     warnings.add(ArchitectureApi.EXPORT_WARNING);
     if (clearingStoredResource) {
@@ -132,6 +137,7 @@ public class ArchitectureSetTool extends Tool {
       warnings.addAll(IntendedDiagnostics.inspect(serverApi, projectKey, next, currentReads));
     }
     if (dryRun) {
+      warnings.add("SonarQube validates the intended model when changes are applied.");
       return Result.success(new ArchitectureSetToolResponse(projectKey, "dry-run", diff, warnings));
     }
     if (diff.isEmpty() && !clearingStoredResource) {
@@ -143,6 +149,15 @@ public class ArchitectureSetTool extends Tool {
       return Result.failure(failure.callerMessage());
     }
     return Result.success(new ArchitectureSetToolResponse(projectKey, replacementStatus(next.isEmpty(), storedState.id()), diff, warnings));
+  }
+
+  private static Diff previewDiff(List<IntendedArchitecture> stored, List<IntendedArchitecture> next) {
+    var diff = IntendedModels.diff(stored, next);
+    // Repeated perspective or group keys can still hide changes from the summary.
+    if (diff.isEmpty() && !IntendedArchitectureReplacement.sameModels(stored, next)) {
+      return new Diff(List.of(), List.of(), List.of("Model differences outside the change summary."));
+    }
+    return diff;
   }
 
   private static void checkRevision(String projectKey, @Nullable String revision, List<IntendedArchitecture> stored) {
