@@ -89,7 +89,10 @@ final class FindingResponses {
   }
 
   private static boolean matchesEndpoints(@Nullable String component, @Nullable String from, @Nullable String to, String source, String destination) {
-    return component != null ? component.equals(source) || component.equals(destination) : source.equals(from) && destination.equals(to);
+    if (component != null) {
+      return component.equals(source) || component.equals(destination);
+    }
+    return source.equals(from) && destination.equals(to);
   }
 
   private record Chunk(String type, String category, String language, Object details, List<String> files, int fileCount, int fileOffset,
