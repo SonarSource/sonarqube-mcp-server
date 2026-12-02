@@ -71,6 +71,8 @@ jobs:
             test_class: StagingArchitectureITest
           - name: Staging Architecture Writes
             test_class: StagingArchitectureWritesITest
+          - name: Staging Architecture Findings
+            test_class: StagingArchitectureFindingsITest
           - name: ProxiedServer
             test_class: ProxiedServerITest
     steps:
