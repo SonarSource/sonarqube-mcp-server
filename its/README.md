@@ -86,3 +86,17 @@ The catalog tests do not create projects or need Docker.
 ```bash
 ./gradlew :its:integrationTest --tests '*StagingCatalogITest'
 ```
+
+## System tools against local SonarQube Server
+
+`ServerSystemToolsITest` starts a disposable SonarQube Community Build
+25.1.0.102122 container on a loopback port with Docker. The suite changes
+the initial admin password, generates a user token, and calls the five
+system tools through the packaged MCP server over stdio. The fixture allows
+the anonymous ping request and uses the generated token for admin operations.
+The container and credentials are scoped to this test. No Cloud staging
+credentials are required.
+
+```bash
+./gradlew :its:integrationTest --tests '*ServerSystemToolsITest'
+```

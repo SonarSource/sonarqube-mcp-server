@@ -60,6 +60,9 @@ jobs:
             test_class: StagingCatalogITest
           - name: ProxiedServer
             test_class: ProxiedServerITest
+          - name: Server System
+            test_class: ServerSystemToolsITest
+            local_server: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -68,6 +71,7 @@ jobs:
           version: 2026.6.1
 
       - name: Vault (SonarCloud IT token)
+        if: ${{ !matrix.local_server }}
         id: vault_it_token
         uses: SonarSource/vault-action-wrapper@a7fa5fd4a4e4e0f2593f6137c0812cac196cf4ce # 3.7.0
         with:
