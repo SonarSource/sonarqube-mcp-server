@@ -127,3 +127,13 @@ so it does not trigger a delivery. Teardown deletes the webhook and project.
 ```bash
 ./gradlew :its:integrationTest --tests '*StagingWebhooksITest'
 ```
+
+## Connected snippet analysis against Staging
+
+`StagingConnectedAnalysisITest` forces local analysis, lets the packaged
+server download its analyzers, and analyzes Java against a run-owned
+staging project's active quality profile.
+
+```bash
+./gradlew :its:integrationTest --tests '*StagingConnectedAnalysisITest'
+```
