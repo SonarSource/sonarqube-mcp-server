@@ -141,3 +141,13 @@ staging project's active quality profile.
 ```bash
 ./gradlew :its:integrationTest --tests '*StagingConnectedAnalysisITest'
 ```
+
+## Vortex against Staging
+
+`StagingVortexITest` uses the downloaded Linux Context Augmentation binary
+and a run-owned, analyzed project. It exercises project guidance and
+advanced analysis through the packaged MCP server.
+
+```bash
+./gradlew :its:integrationTest --tests '*StagingVortexITest'
+```
