@@ -11,6 +11,10 @@ Integration tests for the SonarQube MCP Server.
 
 **Note**: Integration tests are NOT run by default in `./gradlew test` or `./gradlew build`.
 
+Public CI publishes aggregate integration test counts. Run the selected suite
+locally to inspect detailed output. CI supplies the Cloud staging token from
+Vault. Do not add credential values to test files or fixtures.
+
 ## Prerequisites
 
 - Docker installed and running
