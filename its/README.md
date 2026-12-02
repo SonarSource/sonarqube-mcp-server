@@ -101,3 +101,13 @@ to create, analyze, and delete projects in the organization.
 ```bash
 ./gradlew :its:integrationTest --tests '*StagingProjectITest'
 ```
+
+## Source and SCM tools against Staging
+
+`StagingSourceITest` uses the analyzed Java project to check that raw source
+matches the fixture file and that per-line SCM data contains its Git revision.
+The fixture creates a local Git repository in the test's temporary directory.
+
+```bash
+./gradlew :its:integrationTest --tests '*StagingSourceITest'
+```
