@@ -35,8 +35,8 @@ import org.sonarsource.sonarqube.mcp.serverapi.exception.UnauthorizedException;
 
 /** Checks for concurrent changes and reconciles uncertain writes without automatic rollback. */
 final class IntendedArchitectureReplacement {
+  private static final Gson GSON = new Gson();
   private final ArchitectureApi api;
-  private final Gson gson = new Gson();
 
   IntendedArchitectureReplacement(ArchitectureApi api) {
     this.api = api;
@@ -161,7 +161,7 @@ final class IntendedArchitectureReplacement {
 
   private IntendedRecoveryException manualRecovery(List<IntendedArchitecture> previous, String message, RuntimeException cause) {
     return new IntendedRecoveryException(message + ". Failure: " + cause.getMessage() + ". " + ArchitectureApi.EXPORT_WARNING,
-      gson.toJson(new PreviousModels(writableModels(previous))));
+      GSON.toJson(new PreviousModels(writableModels(previous))));
   }
 
   private static List<IntendedArchitecture> writableModels(List<IntendedArchitecture> models) {
@@ -189,13 +189,13 @@ final class IntendedArchitectureReplacement {
     }
   }
 
-  private boolean sameModels(List<IntendedArchitecture> left, List<IntendedArchitecture> right) {
+  static boolean sameModels(List<IntendedArchitecture> left, List<IntendedArchitecture> right) {
     return normalizedModels(left).equals(normalizedModels(right));
   }
 
-  private List<String> normalizedModels(List<IntendedArchitecture> models) {
-    return models.stream().map(model -> gson.toJson(new IntendedArchitecture(null, model.type(), model.language(), normalizedGroups(model.groups()),
-      model.constraints() == null ? List.of() : model.constraints().stream().sorted(Comparator.comparing(gson::toJson)).toList(), model.label(), model.description())))
+  private static List<String> normalizedModels(List<IntendedArchitecture> models) {
+    return models.stream().map(model -> GSON.toJson(new IntendedArchitecture(null, model.type(), model.language(), normalizedGroups(model.groups()),
+      model.constraints() == null ? List.of() : model.constraints().stream().sorted(Comparator.comparing(GSON::toJson)).toList(), model.label(), model.description())))
       .sorted().toList();
   }
 

@@ -376,9 +376,7 @@ public class ArchitectureGetTool extends Tool {
       throw new IllegalArgumentException("No group '" + component + "' in the intended architecture. Call " + TOOL_NAME
         + " with target intended and without component to list the group keys.");
     }
-    var invalidReason = IntendedModels.invalidReason(stored);
-    var warning = invalidReason == null ? null : ("Correct the stored intended architecture before saving:\n" + invalidReason);
-    return Result.success(new ArchitectureGetIntendedToolResponse(projectKey, revision, component, depth, views, partial ? true : null, warning));
+    return Result.success(new ArchitectureGetIntendedToolResponse(projectKey, revision, component, depth, views, partial ? true : null, null));
   }
 
   /**

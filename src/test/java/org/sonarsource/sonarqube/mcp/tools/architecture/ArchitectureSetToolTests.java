@@ -77,17 +77,6 @@ class ArchitectureSetToolTests {
     assertThat(diff.isEmpty()).isFalse();
   }
 
-  @Test
-  void it_should_distinguish_duplicate_constraints_even_in_legacy_models() {
-    var model = JsonParser.parseString(COLLIDING_CONSTRAINT_MODEL).getAsJsonArray();
-    var constraints = model.get(0).getAsJsonObject().getAsJsonArray("constraints");
-    constraints.add(JsonParser.parseString("{\"from\":\"A\",\"to\":\"B -> C\"}"));
-    assertThat(IntendedModels.invalidReason(IntendedModels.parse(model.toString()))).contains("Group label").doesNotContain("appears more than once");
-
-    constraints.add(constraints.get(0).deepCopy());
-    assertThat(IntendedModels.invalidReason(IntendedModels.parse(model.toString()))).contains("appears more than once");
-  }
-
   @SonarQubeMcpServerTest
   void it_should_preview_then_apply_a_repair_of_a_legacy_constraint_with_colliding_display_text(SonarQubeMcpServerTestHarness harness) {
     var next = COLLIDING_CONSTRAINT_MODEL.replace("A -> B", "AB").replace("B -> C", "BC");
@@ -180,7 +169,7 @@ class ArchitectureSetToolTests {
     var properties = (Map<String, Map<String, Object>>) tool.inputSchema().get("properties");
     assertThat(properties.get("target")).containsEntry("enum", List.of("intended", "directives"));
     assertThat(properties.get("model")).containsEntry("type", "string");
-    assertThat(properties.get("model").get("description").toString()).contains("Dots cannot be trailing or doubled");
+    assertThat(properties.get("dryRun").get("description").toString()).contains("preview without writing");
     assertThat(tool.inputSchema()).containsEntry("required", List.of("projectKey", "target", "model", "dryRun"));
   }
 
@@ -274,50 +263,8 @@ class ArchitectureSetToolTests {
     assertWrites(harness, 0, 0);
   }
 
-  @SonarQubeMcpServerTest
-  void it_should_reject_wildcard_constraint_endpoints_before_any_backend_request(SonarQubeMcpServerTestHarness harness) {
-    var models = INTENDED_JAVA_MODEL.replace("\"from\": \"app/web\"", "\"from\": \"app/*\"");
-    var result = set(harness, models, true, null);
-    assertThat(result.isError()).isTrue();
-    assertThat(textOf(result)).contains("does not name a unique group");
-    assertThat(harness.getMockSonarQubeServer().hasReceivedRequestContaining("/architecture/")).isFalse();
-    assertWrites(harness, 0, 0);
-  }
-
   @Test
-  void it_should_reject_missing_and_self_referential_constraint_endpoints() {
-    for (var endpoint : List.of("", " ", "app/missing", "app/domain")) {
-      var models = JsonParser.parseString(INTENDED_JAVA_MODEL).getAsJsonArray();
-      models.get(0).getAsJsonObject().getAsJsonArray("constraints").get(0).getAsJsonObject().addProperty("from", endpoint);
-      assertThat(IntendedModels.invalidReason(IntendedModels.parse(models.toString()))).isNotNull();
-    }
-  }
-
-  @SonarQubeMcpServerTest
-  void it_should_reject_invalid_constraints_before_any_backend_request(SonarQubeMcpServerTestHarness harness) {
-    var invalid = INTENDED_JAVA_MODEL.replace("app/web", "missing");
-    var result = set(harness, invalid, false, null);
-    assertThat(result.isError()).isTrue();
-    assertThat(textOf(result)).contains("does not name a unique group");
-    assertThat(harness.getMockSonarQubeServer().hasReceivedRequestContaining("/architecture/")).isFalse();
-    assertThat(harness.getMockSonarQubeServer().hasReceivedRequestContaining("/api/project_branches/")).isFalse();
-    assertWrites(harness, 0, 0);
-  }
-
-  @Test
-  void it_should_accept_exact_sibling_constraints_and_reject_wildcards_and_duplicates() {
-    assertThat(IntendedModels.invalidReason(IntendedModels.parse(INTENDED_JAVA_MODEL))).isNull();
-    assertThat(IntendedModels.invalidReason(IntendedModels.parse(INTENDED_JAVA_MODEL.replace("\"from\": \"app/web\"", "\"from\": \"app/*\""))))
-      .contains("does not name a unique group");
-
-    var models = JsonParser.parseString(INTENDED_JAVA_MODEL).getAsJsonArray();
-    var constraints = models.get(0).getAsJsonObject().getAsJsonArray("constraints");
-    constraints.add(constraints.get(0).deepCopy());
-    assertThat(IntendedModels.invalidReason(IntendedModels.parse(models.toString()))).contains("appears more than once");
-  }
-
-  @Test
-  void it_should_reject_unknown_fields_duplicate_labels_slashes_and_non_sibling_constraints() {
+  void it_should_reject_unknown_fields_that_would_be_dropped() {
     var perspectiveWithId = INTENDED_JAVA_MODEL.replace("\"type\":", "\"id\":\"11111111-1111-4111-8111-111111111111\",\"type\":");
     assertThatThrownBy(() -> IntendedModels.parse(perspectiveWithId))
       .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("unknown perspective field 'id'");
@@ -327,31 +274,63 @@ class ArchitectureSetToolTests {
     var constraintWithWeight = INTENDED_JAVA_MODEL.replace("\"from\": \"app/web\"", "\"from\": \"app/web\",\"weight\":1");
     assertThatThrownBy(() -> IntendedModels.parse(constraintWithWeight))
       .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("unknown constraint field 'weight'");
-
-    assertThat(IntendedModels.invalidReason(IntendedModels.parse(INTENDED_JAVA_MODEL.replace("\"label\": \"domain\"", "\"label\": \"web\""))))
-      .contains("appears more than once");
-    assertThat(IntendedModels.invalidReason(IntendedModels.parse(INTENDED_JAVA_MODEL.replace("\"label\": \"domain\"", "\"label\": \"UI/API\""))))
-      .contains("Group label");
-    assertThat(IntendedModels.invalidReason(IntendedModels.parse(INTENDED_JAVA_MODEL.replace("\"from\": \"app/web\"", "\"from\": \"app\""))))
-      .contains("must connect sibling groups");
-
-    var imported = """
-      [{"type":"namespace","language":"java","groups":[
-        {"label":"app","groups":[
-          {"label":"web"},
-          {"label":"Shared","patternId":"33333333-3333-4333-8333-333333333333","groups":[{"label":"Hidden"}]}
-        ]}],
-       "constraints":[{"from":"app/web","to":"app/Shared/Hidden"}]}]
-      """;
-    assertThat(IntendedModels.invalidReason(IntendedModels.parse(imported))).contains("does not name a unique group");
   }
 
-  @Test
-  void it_should_accept_optional_patterns_without_derived_pattern_rules() {
-    for (var patterns : List.of("", ",\"patterns\":[]", ",\"patterns\":[\"component**\"]")) {
-      var model = "[{\"type\":\"namespace\",\"language\":\"java\",\"groups\":[{\"label\":\"app\"" + patterns + "}],\"constraints\":[]}]";
-      assertThat(IntendedModels.invalidReason(IntendedModels.parse(model))).isNull();
+  @SonarQubeMcpServerTest
+  void it_should_preview_without_writes_and_relay_sonar_model_validation_on_apply(SonarQubeMcpServerTestHarness harness) {
+    stored(harness, INTENDED_JAVA_MODEL);
+    var model = INTENDED_JAVA_MODEL.replace("\"from\": \"app/web\"", "\"from\": \"app/*\"");
+    var preview = set(harness, model, true, revision());
+
+    assertThat(preview.isError()).isFalse();
+    assertThat(textOf(preview)).contains("dry-run", "app/*", "SonarQube validates the intended model when changes are applied.");
+    assertWrites(harness, 0, 0);
+
+    harness.getMockSonarQubeServer().stubFor(patch(MODEL_PATH).willReturn(aResponse().withStatus(400)
+      .withBody("{\"message\":\"Unknown constraint endpoint app/*\"}")));
+
+    var result = set(harness, model, false, revision());
+
+    assertThat(result.isError()).isTrue();
+    assertThat(textOf(result)).contains("Error 400", "Unknown constraint endpoint app/*").doesNotContain("Previous exported model");
+    assertThat(patchBody(harness).getAsJsonArray("perspectives").get(0).getAsJsonObject().getAsJsonArray("constraints")
+      .get(0).getAsJsonObject().get("from").getAsString()).isEqualTo("app/*");
+    assertWrites(harness, 1, 0);
+  }
+
+  @SonarQubeMcpServerTest
+  void it_should_apply_changes_to_duplicate_entries_even_when_the_summary_collapses_them(SonarQubeMcpServerTestHarness harness) {
+    var models = JsonParser.parseString(INTENDED_JAVA_MODEL).getAsJsonArray();
+    var constraints = models.get(0).getAsJsonObject().getAsJsonArray("constraints");
+    constraints.add(constraints.get(0).deepCopy());
+    var before = models.toString();
+    var revision = IntendedRevision.of(IntendedModels.parse(before));
+    stored(harness, before);
+    stubPatch(harness, INTENDED_JAVA_MODEL);
+
+    var preview = set(harness, INTENDED_JAVA_MODEL, true, revision);
+
+    assertThat(preview.isError()).isFalse();
+    assertThat(textOf(preview)).contains("Model differences outside the change summary.");
+    assertWrites(harness, 0, 0);
+
+    var result = set(harness, INTENDED_JAVA_MODEL, false, revision);
+
+    assertThat(result.isError()).isFalse();
+    assertThat(textOf(result)).contains("replaced");
+    assertWrites(harness, 1, 0);
+  }
+
+  @SonarQubeMcpServerTest
+  void it_should_explain_malformed_pattern_ids_without_backend_requests(SonarQubeMcpServerTestHarness harness) {
+    for (var patternId : List.of("not-a-uuid", "1-1-1-1-1")) {
+      var model = INTENDED_JAVA_MODEL.replace("\"label\": \"web\"", "\"label\": \"web\", \"patternId\": \"" + patternId + "\"");
+      var result = set(harness, model, false, null);
+      assertThat(result.isError()).isTrue();
+      assertThat(textOf(result)).contains("patternId must be a UUID", "Nothing was changed.");
     }
+    assertThat(harness.getMockSonarQubeServer().hasReceivedRequestContaining("/architecture/")).isFalse();
+    assertWrites(harness, 0, 0);
   }
 
   @Test
@@ -418,17 +397,6 @@ class ArchitectureSetToolTests {
     [{"type":"namespace","language":"java","groups":[{"label":"UI","groups":[{"label":"API","patterns":["app:**"]}]}],"constraints":[]}]""";
   private static final String NESTED_SERVICE_MODEL = """
     [{"type":"namespace","language":"java","groups":[{"label":"UI","groups":[{"label":"Service","patterns":["app:**"]}]}],"constraints":[]}]""";
-
-  @SonarQubeMcpServerTest
-  void it_should_reject_slash_labels_before_any_backend_request(SonarQubeMcpServerTestHarness harness) {
-    var slash = """
-      [{"type":"namespace","language":"java","groups":[{"label":"UI"},{"label":"UI/API","patterns":["app:**"]}],"constraints":[]}]""";
-    var result = set(harness, slash, false, null);
-    assertThat(result.isError()).isTrue();
-    assertThat(textOf(result)).contains("Group label");
-    assertThat(harness.getMockSonarQubeServer().hasReceivedRequestContaining("/architecture/")).isFalse();
-    assertWrites(harness, 0, 0);
-  }
 
   @SonarQubeMcpServerTest
   void it_should_write_when_a_nested_group_is_renamed(SonarQubeMcpServerTestHarness harness) {
@@ -697,7 +665,6 @@ class ArchitectureSetToolTests {
         {"label":"Gateway","patterns":["literal:**"]}],"constraints":[]}]
       """;
     var next = before.replace("nested:**", "changed:**");
-    assertThat(IntendedModels.invalidReason(IntendedModels.parse(before))).isNull();
     stored(harness, before);
     stubPatch(harness, next);
 
@@ -1019,7 +986,6 @@ class ArchitectureSetToolTests {
     var models = JsonParser.parseString(before).getAsJsonArray();
     models.get(1).getAsJsonObject().addProperty("type", "file");
     var parsed = IntendedModels.parse(models.toString());
-    assertThat(IntendedModels.invalidReason(parsed)).contains("one perspective");
     models.get(1).getAsJsonObject().getAsJsonArray("groups").get(0).getAsJsonObject().addProperty("label", "changed");
 
     var diff = IntendedModels.diff(parsed, IntendedModels.parse(models.toString()));
@@ -1027,7 +993,6 @@ class ArchitectureSetToolTests {
     assertThat(diff.removed()).allMatch(value -> value.startsWith("java/file"));
     assertThat(diff.added()).anyMatch(value -> value.startsWith("java/file"));
     assertThat(diff.isEmpty()).isFalse();
-    assertThat(IntendedModels.invalidReason(IntendedModels.parse(before))).contains("one perspective");
   }
 
   private static List<IntendedArchitecture> withResourceId(List<IntendedArchitecture> models) {

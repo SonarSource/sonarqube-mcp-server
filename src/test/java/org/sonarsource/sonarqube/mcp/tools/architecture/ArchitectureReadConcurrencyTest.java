@@ -130,7 +130,7 @@ class ArchitectureReadConcurrencyTest {
         assertThat(entered.await(5, TimeUnit.SECONDS)).isTrue();
         var preview = setTool.execute(dryRunArguments());
         assertThat(preview.isError()).isFalse();
-        assertThat(((TextContent) preview.toCallToolResult().content().getFirst()).text()).contains("Architecture reads are busy", "Structural validation still applies");
+        assertThat(((TextContent) preview.toCallToolResult().content().getFirst()).text()).contains("Architecture reads are busy");
         verify(architecture, times(2)).getStructure(anyString(), anyString(), anyString(), anyString());
         assertThat(tool.execute(new Tool.Arguments(Map.of("target", "intended", "projectKey", "project"), Map.of())).isError()).isFalse();
       } finally {
@@ -163,7 +163,7 @@ class ArchitectureReadConcurrencyTest {
         var preview = diagnostic.get(8, TimeUnit.SECONDS);
         assertThat(preview.isError()).isFalse();
         var response = ((TextContent) preview.toCallToolResult().content().getFirst()).text();
-        assertThat(response).contains("Architecture reads are busy", "Structural validation still applies");
+        assertThat(response).contains("Architecture reads are busy");
         for (var language : List.of("java", "cs", "js", "ts", "py")) {
           assertThat(response).contains(language + ": pattern and physical hierarchy checks unavailable");
         }
