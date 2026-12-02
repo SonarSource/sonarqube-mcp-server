@@ -58,6 +58,8 @@ jobs:
             test_class: HttpTransportITest
           - name: Staging Catalog
             test_class: StagingCatalogITest
+          - name: Staging Enterprise
+            test_class: StagingEnterpriseITest
           - name: ProxiedServer
             test_class: ProxiedServerITest
     steps:
