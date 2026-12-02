@@ -131,3 +131,13 @@ so it does not trigger a delivery. Teardown deletes the webhook and project.
 ```bash
 ./gradlew :its:integrationTest --tests '*StagingWebhooksITest'
 ```
+
+## File coverage tools against Staging
+
+The Maven fixture runs a JUnit test and generates a JaCoCo XML report before
+analysis. `StagingFileCoverageITest` finds the partially covered source
+file through MCP and checks the uncovered return and branch data.
+
+```bash
+./gradlew :its:integrationTest --tests '*StagingFileCoverageITest'
+```

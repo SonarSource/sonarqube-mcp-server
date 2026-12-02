@@ -66,6 +66,8 @@ jobs:
             test_class: StagingIssueTriageITest
           - name: Staging Webhooks
             test_class: StagingWebhooksITest
+          - name: Staging File Coverage
+            test_class: StagingFileCoverageITest
           - name: ProxiedServer
             test_class: ProxiedServerITest
     steps:
