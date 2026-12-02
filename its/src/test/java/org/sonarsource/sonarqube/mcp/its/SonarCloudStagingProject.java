@@ -85,7 +85,7 @@ final class SonarCloudStagingProject implements AutoCloseable {
       if (workspace != null) {
         var renameStatus = project.post(RENAME_MAIN_BRANCH, Map.of("project", project.projectKey, "name", MAIN_BRANCH));
         project.requireSuccess(RENAME_MAIN_BRANCH, renameStatus);
-        project.awaitAnalysis(project.scan(workspace));
+        project.analyze(workspace);
       }
       return project;
     } catch (IOException | InterruptedException | RuntimeException | Error failure) {
@@ -161,9 +161,14 @@ final class SonarCloudStagingProject implements AutoCloseable {
     requireSuccess(PROJECTS_CREATE, status);
   }
 
+  void analyze(Path workspace) throws IOException, InterruptedException {
+    awaitAnalysis(scan(workspace));
+  }
+
   private String scan(Path workspace) throws IOException, InterruptedException {
     var scannerLog = workspace.resolve("scanner.log");
     var report = workspace.resolve("report-task.txt").toAbsolutePath();
+    Files.deleteIfExists(report);
     var builder = new ProcessBuilder("mvn", "--batch-mode", "--no-transfer-progress", "compile", "sonar:sonar",
       "-Dsonar.scanner.sonarcloudUrl=" + SONAR_CLOUD_URL, "-Dsonar.scanner.apiBaseUrl=" + SONAR_CLOUD_API_URL,
       "-Dsonar.organization=" + SONAR_CLOUD_ORGANIZATION,
