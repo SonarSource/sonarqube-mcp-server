@@ -68,6 +68,8 @@ jobs:
             test_class: StagingWebhooksITest
           - name: Staging Duplication
             test_class: StagingDuplicationITest
+          - name: Staging Pull Requests
+            test_class: StagingPullRequestsITest
           - name: ProxiedServer
             test_class: ProxiedServerITest
     steps:

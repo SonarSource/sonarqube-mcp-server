@@ -140,3 +140,13 @@ and verifies file discovery and duplication details through MCP.
 ```bash
 ./gradlew :its:integrationTest --tests '*StagingDuplicationITest'
 ```
+
+## Branch and pull-request analysis against Staging
+
+`StagingPullRequestsITest` analyzes the main branch, a topic branch, and a
+pull request from two local Git branches. It verifies that MCP discovers the
+branch and pull request and returns the source from each analysis.
+
+```bash
+./gradlew :its:integrationTest --tests '*StagingPullRequestsITest'
+```

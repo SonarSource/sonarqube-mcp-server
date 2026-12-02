@@ -109,6 +109,24 @@ final class SonarCloudStagingProject implements AutoCloseable {
     return requireNonNull(revision, "The staging project has no analyzed revision");
   }
 
+  void analyzeBranch(Path workspace, String branch, String source) throws IOException, InterruptedException {
+    prepareTopicBranch(workspace, branch, source);
+    awaitAnalysis(scan(workspace, "-Dsonar.branch.name=" + branch, "-Dsonar.branch.target=" + MAIN_BRANCH));
+  }
+
+  void analyzePullRequest(Path workspace, String branch, String pullRequest, String source) throws IOException, InterruptedException {
+    prepareTopicBranch(workspace, branch, source);
+    awaitAnalysis(scan(workspace, "-Dsonar.pullrequest.key=" + pullRequest,
+      "-Dsonar.pullrequest.branch=" + branch, "-Dsonar.pullrequest.base=" + MAIN_BRANCH));
+  }
+
+  private static void prepareTopicBranch(Path workspace, String branch, String source) throws IOException, InterruptedException {
+    git(workspace, "switch", "--quiet", "--create", branch, MAIN_BRANCH);
+    Files.writeString(workspace.resolve(FILE_PATH), source);
+    git(workspace, "add", "--", FILE_PATH);
+    commit(workspace, "Change staging analysis fixture on " + branch);
+  }
+
   private static String prepareGitWorkspace(Path workspace) throws IOException, InterruptedException {
     for (var file : SAMPLE_FILES) {
       var destination = workspace.resolve(file);
@@ -117,9 +135,13 @@ final class SonarCloudStagingProject implements AutoCloseable {
     }
     git(workspace, "init", "--quiet", "--initial-branch=" + MAIN_BRANCH, "--template=");
     git(workspace, "add", "--", ".");
-    git(workspace, "-c", "user.name=MCP Staging Fixture", "-c", "user.email=mcp-staging-fixture@example.invalid",
-      "commit", "--quiet", "--no-gpg-sign", "-m", "Seed staging analysis fixture");
+    commit(workspace, "Seed staging analysis fixture");
     return git(workspace, "rev-parse", "HEAD");
+  }
+
+  private static void commit(Path workspace, String message) throws IOException, InterruptedException {
+    git(workspace, "-c", "user.name=MCP Staging Fixture", "-c", "user.email=mcp-staging-fixture@example.invalid",
+      "commit", "--quiet", "--no-gpg-sign", "-m", message);
   }
 
   private static String git(Path workspace, String... arguments) throws IOException, InterruptedException {
@@ -160,15 +182,17 @@ final class SonarCloudStagingProject implements AutoCloseable {
     requireSuccess(PROJECTS_CREATE, status);
   }
 
-  private String scan(Path workspace) throws IOException, InterruptedException {
+  private String scan(Path workspace, String... analysisOptions) throws IOException, InterruptedException {
     var scannerLog = workspace.resolve("scanner.log");
     var report = workspace.resolve("report-task.txt").toAbsolutePath();
-    var builder = new ProcessBuilder("mvn", "--batch-mode", "--no-transfer-progress", "compile", "sonar:sonar",
+    Files.deleteIfExists(report);
+    var command = new ArrayList<>(List.of("mvn", "--batch-mode", "--no-transfer-progress", "compile", "sonar:sonar",
       "-Dsonar.scanner.sonarcloudUrl=" + SONAR_CLOUD_URL, "-Dsonar.scanner.apiBaseUrl=" + SONAR_CLOUD_API_URL,
       "-Dsonar.organization=" + SONAR_CLOUD_ORGANIZATION,
       "-Dsonar.projectKey=" + projectKey, "-Dsonar.scm.provider=git", "-Dsonar.branch.autoconfig.disabled=true",
-      "-Dsonar.scanner.skipJreProvisioning=true", "-Dsonar.scanner.metadataFilePath=" + report)
-      .directory(workspace.toFile()).redirectErrorStream(true).redirectOutput(scannerLog.toFile());
+      "-Dsonar.scanner.skipJreProvisioning=true", "-Dsonar.scanner.metadataFilePath=" + report));
+    command.addAll(List.of(analysisOptions));
+    var builder = new ProcessBuilder(command).directory(workspace.toFile()).redirectErrorStream(true).redirectOutput(scannerLog.toFile());
     var environment = builder.environment();
     // Inherited scanner settings can override custom Cloud endpoint selection.
     environment.remove("SONAR_HOST_URL");
