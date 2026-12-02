@@ -21,4 +21,11 @@ public class Example {
   public static String greeting() {
     return "Hello from the MCP staging fixture";
   }
+
+  public static int sampledValue(boolean preferFirst) {
+    if (preferFirst) {
+      return 7;
+    }
+    return 9;
+  }
 }
