@@ -70,6 +70,8 @@ jobs:
             test_class: StagingConnectedAnalysisITest
           - name: Staging Vortex
             test_class: StagingVortexITest
+          - name: Staging Vortex Architecture
+            test_class: StagingVortexArchitectureITest
           - name: ProxiedServer
             test_class: ProxiedServerITest
     steps:
