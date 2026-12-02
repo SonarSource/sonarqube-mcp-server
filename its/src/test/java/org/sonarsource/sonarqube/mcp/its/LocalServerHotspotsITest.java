@@ -1,0 +1,161 @@
+/*
+ * SonarQube MCP Server
+ * Copyright (C) SonarSource
+ * mailto:info AT sonarsource DOT com
+ *
+ * This program is free software; you can redistribute it and/or
+ * modify it under the terms of the Sonar Source-Available License Version 1, as published by SonarSource Sàrl.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.
+ * See the Sonar Source-Available License for more details.
+ *
+ * You should have received a copy of the Sonar Source-Available License
+ * along with this program; if not, see https://sonarsource.com/license/ssal/
+ */
+package org.sonarsource.sonarqube.mcp.its;
+
+import com.google.gson.JsonParser;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.Map;
+import java.util.Properties;
+import java.util.concurrent.TimeUnit;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.sonarsource.sonarqube.mcp.its.LocalSonarQubeServer.call;
+import static org.testcontainers.shaded.org.awaitility.Awaitility.await;
+
+class LocalServerHotspotsITest {
+
+  private static final String PROJECT = "mcp-server-hotspots-it";
+  private static final String FILE_PATH = "src/main/java/sample/Dice.java";
+  private static final String RULE = "java:S2245";
+  private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
+
+  @Test
+  void should_find_review_and_read_back_an_analyzed_hotspot(@TempDir Path workspace, @TempDir Path storage)
+    throws IOException, InterruptedException {
+    try (var server = LocalSonarQubeServer.start()) {
+      analyzeFixture(server, workspace);
+
+      try (var client = server.newClient(storage, "security-hotspots", false)) {
+        var hotspots = await().atMost(Duration.ofSeconds(30)).until(
+          () -> call(client, "search_security_hotspots", Map.of("projectKey", PROJECT, "status", "TO_REVIEW")).getAsJsonArray("hotspots"),
+          result -> !result.isEmpty());
+
+        assertThat(hotspots).singleElement().satisfies(entry -> {
+          var hotspot = entry.getAsJsonObject();
+          assertThat(hotspot.get("project").getAsString()).isEqualTo(PROJECT);
+          assertThat(hotspot.get("component").getAsString()).isEqualTo(PROJECT + ":" + FILE_PATH);
+          assertThat(hotspot.get("line").getAsInt()).isEqualTo(7);
+          assertThat(hotspot.get("status").getAsString()).isEqualTo("TO_REVIEW");
+          assertThat(hotspot.get("key").getAsString()).isNotBlank();
+        });
+        var hotspotKey = hotspots.get(0).getAsJsonObject().get("key").getAsString();
+        var details = call(client, "show_security_hotspot", Map.of("hotspotKey", hotspotKey));
+        assertThat(details.getAsJsonObject("rule").get("key").getAsString()).isEqualTo(RULE);
+        assertThat(details.get("canChangeStatus").getAsBoolean()).isTrue();
+
+        var review = call(client, "change_security_hotspot_status", Map.of(
+          "hotspotKey", hotspotKey, "status", "REVIEWED", "resolution", "SAFE"));
+        assertThat(review.get("success").getAsBoolean()).isTrue();
+        assertThat(review.get("hotspotKey").getAsString()).isEqualTo(hotspotKey);
+
+        var reviewed = call(client, "show_security_hotspot", Map.of("hotspotKey", hotspotKey));
+        assertThat(reviewed.get("status").getAsString()).isEqualTo("REVIEWED");
+        assertThat(reviewed.get("resolution").getAsString()).isEqualTo("SAFE");
+      }
+    }
+  }
+
+  private static void analyzeFixture(LocalSonarQubeServer server, Path workspace) throws IOException, InterruptedException {
+    var source = workspace.resolve(FILE_PATH);
+    Files.createDirectories(source.getParent());
+    Files.writeString(source, """
+      package sample;
+
+      import java.util.Random;
+
+      public final class Dice {
+        public int roll() {
+          return new Random().nextInt(6) + 1;
+        }
+      }
+      """);
+    Files.writeString(workspace.resolve("pom.xml"), """
+      <project xmlns="http://maven.apache.org/POM/4.0.0">
+        <modelVersion>4.0.0</modelVersion>
+        <groupId>org.sonarsource.sonarqube.mcp</groupId>
+        <artifactId>mcp-server-hotspots-it</artifactId>
+        <version>1.0</version>
+        <properties>
+          <maven.compiler.release>21</maven.compiler.release>
+          <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
+        </properties>
+      </project>
+      """);
+
+    var log = workspace.resolve("scanner.log");
+    var report = workspace.resolve("report-task.txt").toAbsolutePath();
+    var builder = new ProcessBuilder("mvn", "--batch-mode", "--no-transfer-progress",
+      "org.apache.maven.plugins:maven-compiler-plugin:3.15.0:compile",
+      "org.sonarsource.scanner.maven:sonar-maven-plugin:5.8.0.7211:sonar",
+      "-Dsonar.host.url=" + server.url(), "-Dsonar.projectKey=" + PROJECT, "-Dsonar.scm.disabled=true",
+      "-Dsonar.branch.autoconfig.disabled=true", "-Dsonar.scanner.skipJreProvisioning=true",
+      "-Dsonar.scanner.metadataFilePath=" + report)
+      .directory(workspace.toFile()).redirectErrorStream(true).redirectOutput(log.toFile());
+    var environment = builder.environment();
+    environment.remove("SONAR_HOST_URL");
+    environment.remove("SONAR_REGION");
+    environment.remove("SONAR_SCANNER_JSON_PARAMS");
+    environment.remove("SONARQUBE_SCANNER_PARAMS");
+    environment.put("SONAR_TOKEN", server.token());
+    environment.put("SONAR_USER_HOME", workspace.resolve(".sonar").toString());
+
+    var process = builder.start();
+    try {
+      assertThat(process.waitFor(5, TimeUnit.MINUTES)).as("Maven analysis finished within five minutes").isTrue();
+      assertThat(process.exitValue()).as("Maven analysis log:%n%s", Files.readString(log).replace(server.token(), "[redacted]")).isZero();
+    } finally {
+      if (process.isAlive()) {
+        process.descendants().forEach(ProcessHandle::destroyForcibly);
+        process.destroyForcibly();
+      }
+    }
+
+    var metadata = new Properties();
+    try (var reader = Files.newBufferedReader(report)) {
+      metadata.load(reader);
+    }
+    awaitAnalysis(server, metadata.getProperty("ceTaskId"));
+  }
+
+  private static void awaitAnalysis(LocalSonarQubeServer server, String taskId) {
+    assertThat(taskId).isNotBlank();
+    var request = HttpRequest.newBuilder(URI.create(server.url() + "/api/ce/task?id=" + taskId))
+      .header("Authorization", "Bearer " + server.token()).timeout(REQUEST_TIMEOUT).build();
+    try (var http = HttpClient.newBuilder().connectTimeout(REQUEST_TIMEOUT).build()) {
+      await().alias("Server analysis " + taskId).atMost(Duration.ofMinutes(2)).pollInterval(Duration.ofSeconds(1)).until(() -> {
+        var response = http.send(request, HttpResponse.BodyHandlers.ofString());
+        assertThat(response.statusCode()).isEqualTo(200);
+        var status = JsonParser.parseString(response.body()).getAsJsonObject().getAsJsonObject("task").get("status").getAsString();
+        return switch (status) {
+          case "SUCCESS" -> true;
+          case "PENDING", "IN_PROGRESS" -> false;
+          default -> throw new IllegalStateException("Server analysis " + taskId + " returned " + status);
+        };
+      });
+    }
+  }
+
+}
