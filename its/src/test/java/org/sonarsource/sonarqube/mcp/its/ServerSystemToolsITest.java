@@ -18,12 +18,18 @@ package org.sonarsource.sonarqube.mcp.its;
 
 import io.modelcontextprotocol.client.McpSyncClient;
 import java.io.IOException;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.Map;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.sonarsource.sonarqube.mcp.serverapi.system.SystemApi;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -61,7 +67,14 @@ class ServerSystemToolsITest {
   }
 
   @Test
-  void should_ping_the_running_server() {
+  void should_ping_the_running_server_that_requires_authentication() throws IOException, InterruptedException {
+    var anonymousPing = HttpRequest.newBuilder(URI.create(server.url() + SystemApi.PING_PATH))
+      .timeout(Duration.ofSeconds(10)).GET().build();
+    try (var http = HttpClient.newHttpClient()) {
+      var anonymousResponse = http.send(anonymousPing, HttpResponse.BodyHandlers.discarding());
+      assertThat(anonymousResponse.statusCode()).isEqualTo(401);
+    }
+
     var response = LocalSonarQubeServer.call(client, "ping_system", Map.of());
 
     assertThat(response.get("response").getAsString()).isEqualTo("pong");
