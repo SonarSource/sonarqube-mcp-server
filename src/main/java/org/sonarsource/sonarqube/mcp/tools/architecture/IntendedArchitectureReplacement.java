@@ -159,7 +159,7 @@ final class IntendedArchitectureReplacement {
       + "No automatic rollback was attempted; read the current state before retrying", failure);
   }
 
-  private IntendedRecoveryException manualRecovery(List<IntendedArchitecture> previous, String message, RuntimeException cause) {
+  private static IntendedRecoveryException manualRecovery(List<IntendedArchitecture> previous, String message, RuntimeException cause) {
     return new IntendedRecoveryException(message + ". Failure: " + cause.getMessage() + ". " + ArchitectureApi.EXPORT_WARNING,
       GSON.toJson(new PreviousModels(writableModels(previous))));
   }
