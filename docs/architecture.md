@@ -16,7 +16,7 @@ The Server build must expose the public `/api/v2/components/projects` lookup and
 
   Malformed or incomplete Architecture responses are reported as API errors with validation details. These errors do not infer an unsupported deployment or recommend an upgrade. Authentication, permission, missing-resource and server errors retain their own context; empty results alone are not errors. These diagnostics do not probe versions or make additional requests.
 
-  Current graph reads are limited to two concurrent calls per tool instance. Additional calls wait up to five seconds for capacity before returning a busy error. Each accepted call still downloads and processes the full selected graph.
+  Current graph reads are limited to two concurrent calls per tool instance. Additional calls wait up to five seconds for capacity before returning a busy error. Each accepted call downloads the full selected graph. Missing required fields, inconsistent counts, duplicate node IDs and dangling edges fail the read before slicing.
 
   Parameters:
   - `target` - `current`, `intended`, `directives`, `findings` or `summary` - _Required Enum_
