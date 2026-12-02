@@ -87,6 +87,17 @@ The catalog tests do not create projects or need Docker.
 ./gradlew :its:integrationTest --tests '*StagingCatalogITest'
 ```
 
+## Hotspot review against local SonarQube Server
+
+`LocalServerHotspotsITest` analyzes a Java fixture in a disposable
+Community Build container. It finds the hotspot through MCP, checks its rule,
+reviews it as safe and reads back the saved status and resolution. The test
+requires Docker, Java 21, and Maven.
+
+```bash
+./gradlew :its:integrationTest --tests '*LocalServerHotspotsITest'
+```
+
 ## System tools against local SonarQube Server
 
 `ServerSystemToolsITest` starts a disposable SonarQube Community Build
