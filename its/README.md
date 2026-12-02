@@ -92,8 +92,9 @@ The catalog tests do not create projects or need Docker.
 `ServerSystemToolsITest` starts a disposable SonarQube Community Build
 25.1.0.102122 container on a loopback port with Docker. The suite changes
 the initial admin password, generates a user token, and calls the five
-system tools through the packaged MCP server over stdio. The fixture allows
-the anonymous ping request and uses the generated token for admin operations.
+system tools through the packaged MCP server over stdio. The fixture keeps
+the server's default forced authentication and verifies that the MCP ping
+succeeds when the underlying anonymous request returns HTTP 401.
 The container and credentials are scoped to this test. No Cloud staging
 credentials are required.
 
