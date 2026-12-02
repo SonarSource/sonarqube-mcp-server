@@ -76,8 +76,10 @@ final class SonarCloudStagingProject implements AutoCloseable {
     return createWithWorkspace(null, SAMPLE_PROJECT, SAMPLE_FILES);
   }
 
-  static SonarCloudStagingProject createAnalyzed(Path workspace) throws IOException, InterruptedException {
-    return createWithWorkspace(workspace, SAMPLE_PROJECT, SAMPLE_FILES);
+  static SonarCloudStagingProject createAnalyzed(Path workspace, String... additionalFiles) throws IOException, InterruptedException {
+    var sampleFiles = new ArrayList<>(SAMPLE_FILES);
+    sampleFiles.addAll(List.of(additionalFiles));
+    return createWithWorkspace(workspace, SAMPLE_PROJECT, sampleFiles);
   }
 
   static SonarCloudStagingProject createAnalyzedWithDependencyRisks(Path workspace) throws IOException, InterruptedException {
@@ -142,7 +144,9 @@ final class SonarCloudStagingProject implements AutoCloseable {
       Files.copy(sampleProject.resolve(file), destination);
     }
     git(workspace, "init", "--quiet", "--initial-branch=" + MAIN_BRANCH, "--template=");
-    git(workspace, "add", "--", ".");
+    var add = new ArrayList<>(List.of("add", "--"));
+    add.addAll(sampleFiles);
+    git(workspace, add.toArray(String[]::new));
     commit(workspace, "Seed staging analysis fixture");
     return git(workspace, "rev-parse", "HEAD");
   }
