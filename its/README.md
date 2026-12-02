@@ -82,3 +82,18 @@ The catalog tests do not create projects or need Docker.
 ```bash
 ./gradlew :its:integrationTest --tests '*StagingCatalogITest'
 ```
+
+## Analyzed project tools against Staging
+
+`StagingProjectITest` creates a temporary private project in `sonarlint-it`,
+runs a real Maven analysis of `its/projects/mcp-staging-java`, and waits for the
+analysis to finish. The tests read the main branch, quality gate, lines of code
+and a known issue through the packaged MCP server. The first analysis has
+no evaluated quality gate. Teardown deletes the project's exact generated key.
+
+Install Maven and set `SONARCLOUD_IT_TOKEN` for a staging user with permission
+to create, analyze, and delete projects in the organization.
+
+```bash
+./gradlew :its:integrationTest --tests '*StagingProjectITest'
+```
