@@ -86,3 +86,13 @@ The catalog tests do not create projects or need Docker.
 ```bash
 ./gradlew :its:integrationTest --tests '*StagingCatalogITest'
 ```
+
+## Enterprise reads against Staging
+
+`StagingEnterpriseITest` discovers an enterprise visible to the staging test
+user and uses its ID for a filtered portfolio read. The staging test user needs
+access to the enterprise. The test performs no writes.
+
+```bash
+./gradlew :its:integrationTest --tests '*StagingEnterpriseITest'
+```
