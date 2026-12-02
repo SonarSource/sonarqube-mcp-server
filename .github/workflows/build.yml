@@ -67,6 +67,8 @@ jobs:
             test_class: StagingIssueTriageITest
           - name: Staging Webhooks
             test_class: StagingWebhooksITest
+          - name: Staging Connected Analysis
+            test_class: StagingConnectedAnalysisITest
           - name: ProxiedServer
             test_class: ProxiedServerITest
     steps:
