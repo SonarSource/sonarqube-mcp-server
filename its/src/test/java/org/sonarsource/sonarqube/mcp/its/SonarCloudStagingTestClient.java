@@ -111,8 +111,16 @@ final class SonarCloudStagingTestClient implements AutoCloseable {
   }
 
   String callText(String tool, Map<String, Object> arguments) {
+    return callText(tool, arguments, false);
+  }
+
+  String callWithError(String tool, Map<String, Object> arguments) {
+    return callText(tool, arguments, true);
+  }
+
+  private String callText(String tool, Map<String, Object> arguments, boolean expectedError) {
     var result = client.callTool(new McpSchema.CallToolRequest(tool, arguments, null));
-    assertThat(result.isError()).as("%s response: %s", tool, result.content()).isFalse();
+    assertThat(result.isError()).as("%s response: %s", tool, result.content()).isEqualTo(expectedError);
     assertThat(result.content()).as("%s content", tool).singleElement().isInstanceOf(McpSchema.TextContent.class);
     return ((McpSchema.TextContent) result.content().getFirst()).text();
   }
