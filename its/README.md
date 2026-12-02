@@ -146,3 +146,14 @@ branch and pull request and returns the source from each analysis.
 ```bash
 ./gradlew :its:integrationTest --tests '*StagingPullRequestsITest'
 ```
+
+## Dependency risks against Staging
+
+`StagingDependencyRisksITest` analyzes a separate Maven fixture with Advanced
+Security enabled for the staging organization. The scanner inventories a
+declared runtime dependency, and the MCP test waits for its known advisory
+and package metadata. The fixture never calls the dependency.
+
+```bash
+./gradlew :its:integrationTest --tests '*StagingDependencyRisksITest'
+```
