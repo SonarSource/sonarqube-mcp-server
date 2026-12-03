@@ -293,9 +293,11 @@ public final class McpClientManager {
     }
 
     // Without it the engine falls back to its working directory, /app in the image, and never sees the mounted repository
-    if (workspacePath != null && config.inherits().contains(SONAR_WORKSPACE_DIR) && !filteredEnv.containsKey(SONAR_WORKSPACE_DIR)) {
-      LOG.debug("Passing workspace mount '" + workspacePath + "' to '" + config.name() + "' as " + SONAR_WORKSPACE_DIR);
-      filteredEnv.put(SONAR_WORKSPACE_DIR, workspacePath.toString());
+    if (workspacePath != null && config.inherits().contains(SONAR_WORKSPACE_DIR)) {
+      filteredEnv.computeIfAbsent(SONAR_WORKSPACE_DIR, key -> {
+        LOG.debug("Passing workspace mount '" + workspacePath + "' to '" + config.name() + "' as " + key);
+        return workspacePath.toString();
+      });
     }
 
     return filteredEnv;
