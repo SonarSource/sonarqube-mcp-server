@@ -144,7 +144,6 @@ tasks.test {
 }
 
 fun Test.configureIntegrationTests() {
-    group = "verification"
     doNotTrackState("Integration tests depend on live staging services")
 
     testClassesDirs = sourceSets["test"].output.classesDirs
@@ -175,12 +174,14 @@ fun Test.configureIntegrationTests() {
 
 tasks.register<Test>("integrationTest") {
     description = "Runs the Cloud, transport, and proxy integration tests"
+    group = "verification"
     configureIntegrationTests()
     exclude("**/ServerSystemToolsITest.class")
 }
 
 tasks.register<Test>("serverIntegrationTest") {
     description = "Runs integration tests against a disposable SonarQube Community Build instance"
+    group = "verification"
     configureIntegrationTests()
     include("**/ServerSystemToolsITest.class")
     inputs.files(serverDistribution)
