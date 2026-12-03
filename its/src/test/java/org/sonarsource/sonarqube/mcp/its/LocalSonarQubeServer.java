@@ -16,11 +16,11 @@
  */
 package org.sonarsource.sonarqube.mcp.its;
 
-import com.github.dockerjava.api.model.ExposedPort;
-import com.github.dockerjava.api.model.PortBinding;
-import com.github.dockerjava.api.model.Ports;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
+import com.sonar.orchestrator.Orchestrator;
+import com.sonar.orchestrator.config.Configuration;
+import com.sonar.orchestrator.junit5.OrchestratorExtension;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.ServerParameters;
@@ -40,61 +40,57 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import org.sonarsource.sonarqube.mcp.client.ManagedStdioClientTransport;
 import org.sonarsource.sonarqube.mcp.transport.McpJsonMappers;
-import org.testcontainers.containers.GenericContainer;
-import org.testcontainers.containers.wait.strategy.Wait;
-import org.testcontainers.containers.wait.strategy.WaitAllStrategy;
-import org.testcontainers.utility.DockerImageName;
 
 import static java.util.Map.entry;
 import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 final class LocalSonarQubeServer implements AutoCloseable {
 
   static final String VERSION = "25.1.0.102122";
 
-  private static final DockerImageName IMAGE = DockerImageName.parse(
-    "docker.io/library/sonarqube@sha256:47e573f85879254dafd7be9845f750155f33de8a6f33542015c31ce050917059");
   private static final String ADMIN_LOGIN = "admin";
   private static final String LOOPBACK = "127.0.0.1";
-  private static final int HTTP_PORT = 9000;
   private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
 
-  private final GenericContainer<?> container;
+  private final Orchestrator orchestrator;
   private final String url;
   private final String token;
 
-  private LocalSonarQubeServer(GenericContainer<?> container, String url, String token) {
-    this.container = container;
+  private LocalSonarQubeServer(Orchestrator orchestrator, String url, String token) {
+    this.orchestrator = orchestrator;
     this.url = url;
     this.token = token;
   }
 
-  static LocalSonarQubeServer start() throws IOException, InterruptedException {
-    var container = new GenericContainer<>(IMAGE)
-      .withExposedPorts(HTTP_PORT)
-      .withCreateContainerCmdModifier(cmd -> requireNonNull(cmd.getHostConfig())
-        .withPortBindings(new PortBinding(Ports.Binding.bindIp(LOOPBACK), new ExposedPort(HTTP_PORT))))
-      // Use disposable storage with enough space for Elasticsearch even on a nearly full Docker host.
-      .withTmpFs(Map.of("/opt/sonarqube/data", "rw,size=1g,uid=1000,gid=0"))
-      .withEnv("SONAR_ES_BOOTSTRAP_CHECKS_DISABLE", "true")
-      .withEnv("SONAR_TELEMETRY_ENABLE", "false")
-      // The MCP ping uses an anonymous request. Admin endpoints still enforce their permissions.
-      .withEnv("SONAR_FORCEAUTHENTICATION", "false")
-      // Web status turns UP before the Compute Engine starts; health and log checks need both.
-      .waitingFor(new WaitAllStrategy()
-        .withStrategy(Wait.forHttp("/api/system/status").forStatusCode(200)
-          .withReadTimeout(Duration.ofSeconds(5)).forResponsePredicate(LocalSonarQubeServer::isUp))
-        .withStrategy(Wait.forLogMessage(".*SonarQube is operational.*", 1))
-        .withStartupTimeout(Duration.ofMinutes(3)));
+  static LocalSonarQubeServer start(Path workspace) throws IOException, InterruptedException {
+    var config = Configuration.builder()
+      .setProperty("orchestrator.home", workspace)
+      .setProperty("orchestrator.workspaceDir", workspace)
+      .setProperty("java.home", System.getProperty("java.home"))
+      .build();
+    var distribution = requireNonNull(System.getProperty("sonarqube.it.distribution"), "Missing SonarQube distribution path");
+    var orchestrator = OrchestratorExtension.builder(config)
+      .setZipFile(Path.of(distribution).toFile())
+      .keepBundledPlugins()
+      .setServerProperty("sonar.web.host", LOOPBACK)
+      .setServerProperty("sonar.search.host", LOOPBACK)
+      .setServerProperty("sonar.telemetry.enable", "false")
+      .setServerProperty("sonar.es.bootstrap.checks.disable", "true")
+      .setServerProperty("sonar.web.javaAdditionalOpts", "-Djava.security.manager=allow")
+      .setServerProperty("sonar.ce.javaAdditionalOpts", "-Djava.security.manager=allow")
+      .setStartupLogWatcher(line -> line.contains("SonarQube is operational"))
+      .build();
 
     try {
-      container.start();
-      var url = "http://" + LOOPBACK + ":" + container.getMappedPort(HTTP_PORT);
-      return new LocalSonarQubeServer(container, url, bootstrapToken(url));
+      orchestrator.start();
+      var url = orchestrator.getServer().getUrl();
+      awaitStatusUp(url);
+      return new LocalSonarQubeServer(orchestrator, url, bootstrapToken(url));
     } catch (IOException | InterruptedException | RuntimeException | Error failure) {
       try {
-        container.close();
+        orchestrator.stop();
       } catch (RuntimeException closeFailure) {
         failure.addSuppressed(closeFailure);
       }
@@ -132,7 +128,7 @@ final class LocalSonarQubeServer implements AutoCloseable {
     transport.setStdErrorHandler(ignored -> {
       // Do not forward raw child output to the public CI logs.
     });
-    var client = McpClient.sync(transport).requestTimeout(REQUEST_TIMEOUT).initializationTimeout(REQUEST_TIMEOUT).build();
+    var client = McpClient.sync(transport).requestTimeout(REQUEST_TIMEOUT).initializationTimeout(Duration.ofSeconds(90)).build();
     try {
       client.initialize();
       return client;
@@ -155,18 +151,26 @@ final class LocalSonarQubeServer implements AutoCloseable {
 
   @Override
   public void close() {
-    container.close();
+    orchestrator.stop();
   }
 
-  private static boolean isUp(String response) {
-    var status = JsonParser.parseString(response).getAsJsonObject().get("status");
-    return status != null && "UP".equals(status.getAsString());
+  private static void awaitStatusUp(String url) {
+    var timeout = Duration.ofSeconds(5);
+    var request = HttpRequest.newBuilder(URI.create(url + "/api/system/status")).timeout(timeout).build();
+    try (var http = HttpClient.newBuilder().connectTimeout(timeout).build()) {
+      await().alias("local SonarQube status UP").atMost(REQUEST_TIMEOUT).pollInterval(Duration.ofSeconds(1))
+        .ignoreException(IOException.class).until(() -> {
+          var response = http.send(request, HttpResponse.BodyHandlers.ofString());
+          return response.statusCode() == 200
+            && "UP".equals(JsonParser.parseString(response.body()).getAsJsonObject().get("status").getAsString());
+        });
+    }
   }
 
   private static String bootstrapToken(String url) throws IOException, InterruptedException {
     var password = UUID.randomUUID() + "!A7";
     try (var http = HttpClient.newBuilder().connectTimeout(REQUEST_TIMEOUT).build()) {
-      // The fresh container's shipped admin password equals the login. Replace it before issuing a token.
+      // A fresh installation ships with the admin login as its password.
       post(http, url, "/api/users/change_password", ADMIN_LOGIN,
         Map.of("login", ADMIN_LOGIN, "previousPassword", ADMIN_LOGIN, "password", password));
       var response = post(http, url, "/api/user_tokens/generate", password,

@@ -33,8 +33,8 @@ class ServerSystemToolsITest {
   private static McpSyncClient client;
 
   @BeforeAll
-  static void startLocalServer(@TempDir Path storage) throws IOException, InterruptedException {
-    server = LocalSonarQubeServer.start();
+  static void startLocalServer(@TempDir Path installation, @TempDir Path storage) throws IOException, InterruptedException {
+    server = LocalSonarQubeServer.start(installation);
     client = server.newClient(storage, "system", true);
   }
 
