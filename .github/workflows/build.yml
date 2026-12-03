@@ -58,6 +58,8 @@ jobs:
             test_class: HttpTransportITest
           - name: Staging Catalog
             test_class: StagingCatalogITest
+          - name: Staging Project
+            test_class: StagingProjectITest
           - name: ProxiedServer
             test_class: ProxiedServerITest
     steps:
@@ -75,6 +77,14 @@ jobs:
             development/team/sonarlint/kv/data/sonarcloud-it token | SONARCLOUD_IT_TOKEN;
 
       - uses: SonarSource/ci-github-actions/config-gradle@62463382a24f2004ffa20adbe9985f6459e031e6 # 2.3.0
+        with:
+          artifactory-reader-role: private-reader
+
+      - name: Configure Maven for staging tests
+        if: ${{ startsWith(matrix.test_class, 'Staging') }}
+        uses: SonarSource/ci-github-actions/config-maven@62463382a24f2004ffa20adbe9985f6459e031e6 # 2.3.0
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
         with:
           artifactory-reader-role: private-reader
 
