@@ -20,6 +20,7 @@ From the repository root, run both tasks for the full suite or select a test cla
 ```bash
 ./gradlew :its:integrationTest :its:serverIntegrationTest
 ./gradlew :its:integrationTest --tests '*TestClassName'
+./gradlew :its:serverIntegrationTest --tests '*TestClassName'
 ```
 
 Integration tests run separately from `./gradlew test` and `./gradlew build`.

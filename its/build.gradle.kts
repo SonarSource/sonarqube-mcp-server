@@ -59,6 +59,10 @@ configurations.all {
             useVersion("1.28.0")
             because("CVE-2024-25710 + CVE-2024-26308")
         }
+        if (requested.group == "commons-codec" && requested.name == "commons-codec") {
+            useVersion("1.23.0")
+            because("CVE-2026-124077")
+        }
         if (requested.group.startsWith("tools.jackson")) {
             useVersion("3.2.4")
             because("CVE-2026-29062 + GHSA-72hv-8253-57qq + CVE-2026-68494 + CVE-2026-77310 + CVE-2026-83557 + CVE-2026-89407 + CVE-2026-91776 + CVE-2026-91777 + CVE-2026-110729")
