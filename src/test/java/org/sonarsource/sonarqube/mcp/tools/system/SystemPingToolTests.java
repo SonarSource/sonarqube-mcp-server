@@ -29,6 +29,8 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.absent;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.sonarsource.sonarqube.mcp.harness.SonarQubeMcpTestClient.assertResultEquals;
@@ -140,6 +142,8 @@ class SystemPingToolTests {
       assertThat(result.content()).singleElement().isInstanceOfSatisfying(McpSchema.TextContent.class,
         content -> assertThat(content.text()).contains("Not authorized. Please check server credentials."));
       assertThat(server.countRequestsContaining(SystemApi.PING_PATH)).isEqualTo(2);
+      server.verify(1, getRequestedFor(urlEqualTo(SystemApi.PING_PATH)).withHeader("Authorization", absent()));
+      server.verify(1, getRequestedFor(urlEqualTo(SystemApi.PING_PATH)).withHeader("Authorization", equalTo("Bearer token")));
     }
   }
 

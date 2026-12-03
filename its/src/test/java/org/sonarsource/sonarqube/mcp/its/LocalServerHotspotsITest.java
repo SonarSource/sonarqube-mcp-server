@@ -25,15 +25,18 @@ import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 import static org.sonarsource.sonarqube.mcp.its.LocalSonarQubeServer.call;
-import static org.testcontainers.shaded.org.awaitility.Awaitility.await;
 
 class LocalServerHotspotsITest {
 
@@ -43,9 +46,9 @@ class LocalServerHotspotsITest {
   private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
 
   @Test
-  void should_find_review_and_read_back_an_analyzed_hotspot(@TempDir Path workspace, @TempDir Path storage)
+  void should_find_review_and_read_back_an_analyzed_hotspot(@TempDir Path installation, @TempDir Path workspace, @TempDir Path storage)
     throws IOException, InterruptedException {
-    try (var server = LocalSonarQubeServer.start()) {
+    try (var server = LocalSonarQubeServer.start(installation)) {
       analyzeFixture(server, workspace);
 
       try (var client = server.newClient(storage, "security-hotspots", false)) {
@@ -92,33 +95,38 @@ class LocalServerHotspotsITest {
         }
       }
       """);
-    Files.writeString(workspace.resolve("pom.xml"), """
-      <project xmlns="http://maven.apache.org/POM/4.0.0">
-        <modelVersion>4.0.0</modelVersion>
-        <groupId>org.sonarsource.sonarqube.mcp</groupId>
-        <artifactId>mcp-server-hotspots-it</artifactId>
-        <version>1.0</version>
-        <properties>
-          <maven.compiler.release>21</maven.compiler.release>
-          <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-        </properties>
-      </project>
-      """);
+    try (var pom = requireNonNull(LocalServerHotspotsITest.class.getResourceAsStream("/server-hotspot-fixture/pom.xml"))) {
+      Files.copy(pom, workspace.resolve("pom.xml"));
+    }
 
     var log = workspace.resolve("scanner.log");
     var report = workspace.resolve("report-task.txt").toAbsolutePath();
-    var builder = new ProcessBuilder("mvn", "--batch-mode", "--no-transfer-progress",
-      "org.apache.maven.plugins:maven-compiler-plugin:3.15.0:compile",
-      "org.sonarsource.scanner.maven:sonar-maven-plugin:5.8.0.7211:sonar",
+    var command = new ArrayList<>(List.of("mvn", "--batch-mode", "--no-transfer-progress"));
+    var mavenRepository = System.getProperty("sonarqube.it.mavenRepository");
+    if (mavenRepository != null) {
+      // Keep Maven's Repox repository ID so it can use the artifacts cached by CI.
+      var settings = Files.writeString(workspace.resolve("settings.xml"), """
+        <settings>
+          <mirrors>
+            <mirror>
+              <id>sonarsource</id>
+              <mirrorOf>*</mirrorOf>
+              <url>https://repo.maven.apache.org/maven2</url>
+            </mirror>
+          </mirrors>
+        </settings>
+        """);
+      command.addAll(List.of("--offline", "--settings", settings.toString(), "-Dmaven.repo.local=" + mavenRepository));
+    }
+    command.addAll(List.of("compile", "sonar:sonar",
       "-Dsonar.host.url=" + server.url(), "-Dsonar.projectKey=" + PROJECT, "-Dsonar.scm.disabled=true",
       "-Dsonar.branch.autoconfig.disabled=true", "-Dsonar.scanner.skipJreProvisioning=true",
-      "-Dsonar.scanner.metadataFilePath=" + report)
+      "-Dsonar.scanner.metadataFilePath=" + report));
+    var builder = new ProcessBuilder(command)
       .directory(workspace.toFile()).redirectErrorStream(true).redirectOutput(log.toFile());
     var environment = builder.environment();
-    environment.remove("SONAR_HOST_URL");
-    environment.remove("SONAR_REGION");
-    environment.remove("SONAR_SCANNER_JSON_PARAMS");
-    environment.remove("SONARQUBE_SCANNER_PARAMS");
+    environment.put("JAVA_HOME", System.getProperty("java.home"));
+    environment.put("MAVEN_SKIP_RC", "true");
     environment.put("SONAR_TOKEN", server.token());
     environment.put("SONAR_USER_HOME", workspace.resolve(".sonar").toString());
 

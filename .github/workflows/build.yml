@@ -48,6 +48,8 @@ jobs:
     needs: [build]
     runs-on: github-ubuntu-latest-m
     name: IT - ${{ matrix.name }}
+    env:
+      IT_TASK: ${{ matrix.local_server && 'serverIntegrationTest' || 'integrationTest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -129,6 +131,17 @@ jobs:
         with:
           artifactory-reader-role: private-reader
 
+      - name: Cache the Server analysis dependencies locally
+        if: ${{ matrix.test_class == 'LocalServerHotspotsITest' }}
+        run: |
+          if ! mvn --batch-mode --no-transfer-progress \
+            -f its/src/test/resources/server-hotspot-fixture/pom.xml \
+            -Dmaven.repo.local="$RUNNER_TEMP/mcp-server-maven" \
+            org.apache.maven.plugins:maven-dependency-plugin:3.10.0:go-offline >/dev/null 2>&1; then
+            printf '%s\n' 'Could not prepare Maven dependencies for the Server integration tests.' >&2
+            exit 1
+          fi
+
       - name: Download plugin from Artifactory
         env:
           PROJECT_VERSION: ${{ needs.build.outputs.PROJECT_VERSION }}
@@ -146,10 +159,11 @@ jobs:
 
       - name: Run Integration Tests
         env:
+          MCP_SERVER_IT_MAVEN_REPOSITORY: ${{ matrix.test_class == 'LocalServerHotspotsITest' && format('{0}/mcp-server-maven', runner.temp) || '' }}
           SONARCLOUD_IT_TOKEN: ${{ steps.vault_it_token.outputs.vault && fromJSON(steps.vault_it_token.outputs.vault).SONARCLOUD_IT_TOKEN || '' }}
           DOWNLOADED_JAR_PATH: ${{ github.workspace }}/downloaded-plugin/sonarqube-mcp-server.jar
         run: |
-          if ! ./gradlew --no-scan :its:cleanIntegrationTest :its:integrationTest --tests "org.sonarsource.sonarqube.mcp.its.${{ matrix.test_class }}" >/dev/null 2>&1; then
+          if ! ./gradlew --no-scan ":its:clean${IT_TASK^}" ":its:$IT_TASK" --tests "org.sonarsource.sonarqube.mcp.its.${{ matrix.test_class }}" >/dev/null 2>&1; then
             printf '%s\n' 'Integration tests failed. Reproduce this suite locally for detailed diagnostics.' >&2
             exit 1
           fi
@@ -166,7 +180,7 @@ jobs:
           from xml.etree import ElementTree
 
           totals = dict.fromkeys(("tests", "failures", "errors", "skipped"), 0)
-          reports = sorted(Path("its/build/test-results/integrationTest").glob("TEST-*.xml"))
+          reports = sorted(Path("its/build/test-results", os.environ["IT_TASK"]).glob("TEST-*.xml"))
           failed = []
           for report in reports:
               root = ElementTree.parse(report).getroot()
