@@ -23,6 +23,7 @@ awaitility = "4.4.0"
 wiremock = "3.13.2"
 
 testcontainers = "2.0.5"
+orchestrator = "6.4.4.4797"
 
 guava = "33.7.2-jre"
 auth0-sdk = "5.6.0"
@@ -60,6 +61,7 @@ wiremock-jetty12 = { module = "org.wiremock:wiremock-jetty12", version.ref = "wi
 
 testcontainers = { module = "org.testcontainers:testcontainers", version.ref = "testcontainers" }
 testcontainers-jupiter = { module = "org.testcontainers:testcontainers-junit-jupiter", version.ref = "testcontainers" }
+orchestrator-junit5 = { module = "org.sonarsource.orchestrator:sonar-orchestrator-junit5", version.ref = "orchestrator" }
 
 [bundles]
 sonar-analyzers = ["sonar-php"]
