@@ -136,11 +136,10 @@ class ShowSecurityHotspotToolTests {
     }
 
     @SonarQubeMcpServerTest
-    void it_should_return_no_comments_when_the_server_review_comment_field_is_empty(SonarQubeMcpServerTestHarness harness) {
+    void it_should_return_no_comments_when_the_server_omits_comments(SonarQubeMcpServerTestHarness harness) {
       var hotspotKey = "server-hotspot";
       var details = JsonParser.parseString(generateHotspotDetails(hotspotKey)).getAsJsonObject();
       details.remove("comments");
-      details.add("comment", JsonParser.parseString("[]"));
       harness.getMockSonarQubeServer().stubFor(get(HotspotsApi.SHOW_PATH + "?hotspot=" + hotspotKey)
         .willReturn(aResponse().withResponseBody(Body.fromJsonBytes(details.toString().getBytes(StandardCharsets.UTF_8)))));
 

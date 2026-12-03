@@ -1,4 +1,8 @@
+import java.io.OutputStream
 import java.net.URI
+import java.security.DigestInputStream
+import java.security.MessageDigest
+import java.util.HexFormat
 
 plugins {
     java
@@ -72,9 +76,18 @@ dependencies {
     testImplementation(libs.testcontainers)
     testImplementation(libs.testcontainers.jupiter)
     testImplementation(libs.assertj)
+    testImplementation(libs.awaitility)
     testImplementation(libs.junit.jupiter)
+    testImplementation(libs.orchestrator.junit5)
     testRuntimeOnly(libs.junit.launcher)
 }
+
+val serverVersion = "25.1.0.102122"
+val serverDistribution = configurations.create("serverDistribution") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+dependencies.add(serverDistribution.name, "org.sonarsource.sonarqube:sonar-application:$serverVersion@zip")
 
 val cagVersion = rootProject.property("sonarContextAugmentationVersion") as String
 val cagArch = when (System.getProperty("os.arch")) {
@@ -130,8 +143,7 @@ tasks.test {
     enabled = false
 }
 
-tasks.register<Test>("integrationTest") {
-    description = "Runs integration tests for proxied MCP servers using Testcontainers"
+fun Test.configureIntegrationTests() {
     group = "verification"
     doNotTrackState("Integration tests depend on live staging services")
 
@@ -158,5 +170,36 @@ tasks.register<Test>("integrationTest") {
     testLogging {
         events("passed", "skipped", "failed")
         showStandardStreams = true
+    }
+}
+
+val serverTestClasses = listOf("**/ServerSystemToolsITest.class", "**/LocalServerHotspotsITest.class")
+
+tasks.register<Test>("integrationTest") {
+    description = "Runs the Cloud, transport, and proxy integration tests"
+    configureIntegrationTests()
+    exclude(serverTestClasses)
+}
+
+tasks.register<Test>("serverIntegrationTest") {
+    description = "Runs integration tests against a disposable SonarQube Community Build instance"
+    configureIntegrationTests()
+    include(serverTestClasses)
+    inputs.files(serverDistribution)
+    setEnvironment(System.getenv().filterKeys { it in setOf("PATH", "LANG", "LC_ALL", "SystemRoot", "WINDIR") })
+    System.getenv("MCP_SERVER_IT_MAVEN_REPOSITORY")?.takeIf { it.isNotEmpty() }?.let {
+        systemProperty("sonarqube.it.mavenRepository", it)
+    }
+    System.getenv("TMPDIR")?.takeIf { it.isNotEmpty() }?.let {
+        systemProperty("java.io.tmpdir", it)
+    }
+    doFirst {
+        val zip = serverDistribution.singleFile
+        val sha256 = MessageDigest.getInstance("SHA-256")
+        DigestInputStream(zip.inputStream().buffered(), sha256).use { it.transferTo(OutputStream.nullOutputStream()) }
+        check(HexFormat.of().formatHex(sha256.digest()) == "1b37a6d6f882e32208620597706ee336e9a3495acff826421475618dc747feba") {
+            "Unexpected SHA-256 for SonarQube Community Build $serverVersion"
+        }
+        systemProperty("sonarqube.it.distribution", zip.absolutePath)
     }
 }
