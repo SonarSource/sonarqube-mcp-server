@@ -16,6 +16,7 @@
  */
 package org.sonarsource.sonarqube.mcp.its;
 
+import com.google.gson.JsonParser;
 import jakarta.annotation.Nullable;
 import java.io.IOException;
 import java.net.URI;
@@ -94,23 +95,33 @@ final class ServerProject implements AutoCloseable {
     return requireNonNull(revision, "The Server fixture has no analyzed revision");
   }
 
+  void useIssueProfile() throws IOException, InterruptedException {
+    var name = "MCP fixture issue profile";
+    var profile = post("/api/qualityprofiles/create", Map.of("language", "java", "name", name));
+    var key = JsonParser.parseString(profile).getAsJsonObject().getAsJsonObject("profile").get("key").getAsString();
+    post("/api/qualityprofiles/activate_rule", Map.of("key", key, "rule", ISSUE_RULE));
+    post("/api/qualityprofiles/add_project", Map.of("language", "java", "qualityProfile", name, "project", projectKey));
+  }
+
   void analyze(Path workspace) throws IOException, InterruptedException {
     revision = prepareWorkspace(workspace);
     ServerAnalysis.analyze(server, workspace, projectKey, "verify", "-Dsonar.scm.provider=git");
   }
 
-  void post(String path, Map<String, String> fields) throws IOException, InterruptedException {
-    int status = postForm(path, fields);
+  String post(String path, Map<String, String> fields) throws IOException, InterruptedException {
+    var response = postForm(path, fields);
+    int status = response.statusCode();
     if (status < 200 || status >= 300) {
       throw new IllegalStateException("Server fixture setup " + path + " returned HTTP " + status);
     }
+    return response.body();
   }
 
   @Override
   public void close() throws IOException, InterruptedException {
     boolean interrupted = Thread.interrupted();
     try (http) {
-      int status = postForm(DELETE_PROJECT, Map.of("project", projectKey));
+      int status = postForm(DELETE_PROJECT, Map.of("project", projectKey)).statusCode();
       if (status != 404 && (status < 200 || status >= 300)) {
         throw new IllegalStateException("Server fixture removal returned HTTP " + status);
       }
@@ -129,13 +140,13 @@ final class ServerProject implements AutoCloseable {
     }
   }
 
-  private int postForm(String path, Map<String, String> fields) throws IOException, InterruptedException {
+  private HttpResponse<String> postForm(String path, Map<String, String> fields) throws IOException, InterruptedException {
     var form = fields.entrySet().stream().map(entry -> encode(entry.getKey()) + "=" + encode(entry.getValue())).collect(Collectors.joining("&"));
     var request = HttpRequest.newBuilder(URI.create(server.url() + path)).timeout(REQUEST_TIMEOUT)
       .header("Authorization", "Bearer " + server.token())
       .header("Content-Type", "application/x-www-form-urlencoded")
       .POST(HttpRequest.BodyPublishers.ofString(form)).build();
-    return http.send(request, HttpResponse.BodyHandlers.discarding()).statusCode();
+    return http.send(request, HttpResponse.BodyHandlers.ofString());
   }
 
   private static String prepareWorkspace(Path workspace) throws IOException, InterruptedException {
