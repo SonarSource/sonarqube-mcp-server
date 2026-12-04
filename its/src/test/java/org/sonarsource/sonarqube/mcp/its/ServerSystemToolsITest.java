@@ -62,7 +62,7 @@ class ServerSystemToolsITest {
     var response = LocalSonarQubeServer.call(client, "get_system_status", Map.of());
 
     assertThat(response.get("status").getAsString()).isEqualTo("UP");
-    assertThat(response.get("version").getAsString()).isEqualTo(LocalSonarQubeServer.VERSION);
+    assertThat(response.get("version").getAsString()).isEqualTo(server.version().toString());
     assertThat(response.get("id").getAsString()).isNotBlank();
   }
 
