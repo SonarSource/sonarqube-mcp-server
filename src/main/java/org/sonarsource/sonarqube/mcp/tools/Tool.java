@@ -20,6 +20,7 @@ import io.modelcontextprotocol.common.McpTransportContext;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.io.IOException;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashMap;
@@ -365,9 +366,19 @@ public abstract class Tool {
      * Create a successful result from a response object, returned once as JSON text.
      */
     public static Result success(Record responseObject) {
+      return successJson(ToolResponseUtils.toJsonString(responseObject));
+    }
+
+    @Nullable
+    public static Result successIfFits(Record responseObject, int maxBytes) {
+      var json = ToolResponseUtils.toJsonString(responseObject);
+      return json.length() <= maxBytes && json.getBytes(StandardCharsets.UTF_8).length <= maxBytes ? successJson(json) : null;
+    }
+
+    private static Result successJson(String json) {
       return new Result(McpSchema.CallToolResult.builder()
         .isError(false)
-        .addTextContent(ToolResponseUtils.toJsonString(responseObject))
+        .addTextContent(json)
         .build());
     }
 
