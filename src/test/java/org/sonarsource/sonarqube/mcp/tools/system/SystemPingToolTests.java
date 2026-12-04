@@ -21,13 +21,16 @@ import io.modelcontextprotocol.spec.McpSchema;
 import java.util.Map;
 import org.apache.hc.core5.http.HttpStatus;
 import org.junit.jupiter.api.Nested;
-import org.sonarsource.sonarqube.mcp.harness.ReceivedRequest;
 import org.sonarsource.sonarqube.mcp.harness.SonarQubeMcpServerTest;
 import org.sonarsource.sonarqube.mcp.harness.SonarQubeMcpServerTestHarness;
 import org.sonarsource.sonarqube.mcp.serverapi.system.SystemApi;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.absent;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.sonarsource.sonarqube.mcp.harness.SonarQubeMcpTestClient.assertResultEquals;
@@ -69,7 +72,8 @@ class SystemPingToolTests {
 
     @SonarQubeMcpServerTest
     void it_should_return_pong_without_authentication(SonarQubeMcpServerTestHarness harness) {
-      harness.getMockSonarQubeServer().stubFor(get(SystemApi.PING_PATH)
+      var server = harness.getMockSonarQubeServer();
+      server.stubFor(get(SystemApi.PING_PATH).withHeader("Authorization", absent())
         .willReturn(aResponse().withBody("pong")));
       var mcpClient = harness.newClient();
 
@@ -79,8 +83,7 @@ class SystemPingToolTests {
         {
           "response" : "pong"
         }""");
-      assertThat(harness.getMockSonarQubeServer().getReceivedRequests())
-        .contains(new ReceivedRequest(null, ""));
+      assertThat(server.countRequestsContaining(SystemApi.PING_PATH)).isEqualTo(1);
     }
 
     @SonarQubeMcpServerTest
@@ -94,11 +97,27 @@ class SystemPingToolTests {
         .isError(true)
         .addTextContent("An error occurred during the tool execution: SonarQube answered with Error 500 on " + harness.getMockSonarQubeServer().baseUrl() + "/api/system/ping")
         .build());
+      assertThat(harness.getMockSonarQubeServer().countRequestsContaining(SystemApi.PING_PATH)).isEqualTo(1);
     }
 
     @SonarQubeMcpServerTest
-    void it_should_return_pong_with_authentication(SonarQubeMcpServerTestHarness harness) {
-      harness.getMockSonarQubeServer().stubFor(get(SystemApi.PING_PATH)
+    void it_should_not_retry_a_forbidden_ping(SonarQubeMcpServerTestHarness harness) {
+      var server = harness.getMockSonarQubeServer();
+      server.stubFor(get(SystemApi.PING_PATH).willReturn(aResponse().withStatus(HttpStatus.SC_FORBIDDEN)));
+      var mcpClient = harness.newClient();
+
+      var result = mcpClient.callTool(SystemPingTool.TOOL_NAME);
+
+      assertThat(result.isError()).isTrue();
+      assertThat(server.countRequestsContaining(SystemApi.PING_PATH)).isEqualTo(1);
+    }
+
+    @SonarQubeMcpServerTest
+    void it_should_retry_an_unauthorized_ping_with_authentication(SonarQubeMcpServerTestHarness harness) {
+      var server = harness.getMockSonarQubeServer();
+      server.stubFor(get(SystemApi.PING_PATH).withHeader("Authorization", absent())
+        .willReturn(aResponse().withStatus(HttpStatus.SC_UNAUTHORIZED)));
+      server.stubFor(get(SystemApi.PING_PATH).withHeader("Authorization", equalTo("Bearer token"))
         .willReturn(aResponse().withBody("pong")));
       var mcpClient = harness.newClient();
 
@@ -108,8 +127,23 @@ class SystemPingToolTests {
         {
           "response" : "pong"
         }""");
-      assertThat(harness.getMockSonarQubeServer().getReceivedRequests())
-        .contains(new ReceivedRequest("Bearer token", ""));
+      assertThat(server.countRequestsContaining(SystemApi.PING_PATH)).isEqualTo(2);
+    }
+
+    @SonarQubeMcpServerTest
+    void it_should_report_unauthorized_when_the_authenticated_ping_is_also_rejected(SonarQubeMcpServerTestHarness harness) {
+      var server = harness.getMockSonarQubeServer();
+      server.stubFor(get(SystemApi.PING_PATH).willReturn(aResponse().withStatus(HttpStatus.SC_UNAUTHORIZED)));
+      var mcpClient = harness.newClient();
+
+      var result = mcpClient.callTool(SystemPingTool.TOOL_NAME);
+
+      assertThat(result.isError()).isTrue();
+      assertThat(result.content()).singleElement().isInstanceOfSatisfying(McpSchema.TextContent.class,
+        content -> assertThat(content.text()).contains("Not authorized. Please check server credentials."));
+      assertThat(server.countRequestsContaining(SystemApi.PING_PATH)).isEqualTo(2);
+      server.verify(1, getRequestedFor(urlEqualTo(SystemApi.PING_PATH)).withHeader("Authorization", absent()));
+      server.verify(1, getRequestedFor(urlEqualTo(SystemApi.PING_PATH)).withHeader("Authorization", equalTo("Bearer token")));
     }
   }
 
