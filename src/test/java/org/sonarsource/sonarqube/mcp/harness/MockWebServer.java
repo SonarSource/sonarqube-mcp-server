@@ -19,6 +19,7 @@ package org.sonarsource.sonarqube.mcp.harness;
 import com.github.tomakehurst.wiremock.WireMockServer;
 import com.github.tomakehurst.wiremock.client.MappingBuilder;
 import com.github.tomakehurst.wiremock.core.WireMockConfiguration;
+import com.github.tomakehurst.wiremock.matching.RequestPatternBuilder;
 import com.github.tomakehurst.wiremock.stubbing.StubMapping;
 import java.util.List;
 
@@ -83,6 +84,10 @@ public class MockWebServer {
 
   public StubMapping stubFor(MappingBuilder mappingBuilder) {
     return mockServer.stubFor(mappingBuilder);
+  }
+
+  public void verify(int count, RequestPatternBuilder requestPattern) {
+    mockServer.verify(count, requestPattern);
   }
 
   public boolean isStubConfigured(String path) {

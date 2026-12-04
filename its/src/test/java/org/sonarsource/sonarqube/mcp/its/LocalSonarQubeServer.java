@@ -74,6 +74,7 @@ final class LocalSonarQubeServer implements AutoCloseable {
     var orchestrator = OrchestratorExtension.builder(config)
       .setZipFile(Path.of(distribution).toFile())
       .keepBundledPlugins()
+      .defaultForceAuthentication()
       .setServerProperty("sonar.web.host", LOOPBACK)
       .setServerProperty("sonar.search.host", LOOPBACK)
       .setServerProperty("sonar.telemetry.enable", "false")
