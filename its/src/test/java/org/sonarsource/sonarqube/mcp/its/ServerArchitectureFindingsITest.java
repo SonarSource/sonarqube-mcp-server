@@ -17,12 +17,14 @@
 package org.sonarsource.sonarqube.mcp.its;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonElement;
 import io.modelcontextprotocol.client.McpSyncClient;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
@@ -33,54 +35,52 @@ import static org.sonarsource.sonarqube.mcp.its.LocalSonarQubeServer.call;
 
 class ServerArchitectureFindingsITest {
 
-  private static final String CONSUMER = "sample.architecture.consumer";
-  private static final String MODEL = "sample.architecture.model";
+  private static final String CONSUMER = "sample.architecture.consumer.ReportConsumer";
+  private static final String MODEL = "sample.architecture.model.ReportModel";
   private static final Gson GSON = new Gson();
 
   @Test
   @EnabledIfSystemProperty(named = "sonarqube.it.serverVersion", matches = "DEV")
-  void should_report_analyzed_package_dependency_as_an_architecture_deviation(@TempDir Path installation, @TempDir Path workspace, @TempDir Path storage)
+  void should_report_analyzed_dependency_as_an_architecture_deviation(@TempDir Path installation, @TempDir Path workspace, @TempDir Path storage)
     throws IOException, InterruptedException {
     try (var server = LocalSonarQubeServer.start(installation, Map.of("sonar.architecture.enterprise.enabled", "true"));
-      var project = ServerProject.create(server);
+      var project = ServerProject.createAnalyzed(server, workspace);
       var client = server.newClient(storage, "architecture", false)) {
       var projectKey = project.projectKey();
-      configureIntendedArchitecture(client, projectKey);
-      project.analyze(workspace);
+      var dependency = await().atMost(Duration.ofMinutes(2)).pollInterval(Duration.ofSeconds(3))
+        .until(() -> findAnalyzedDependency(client, projectKey), Optional::isPresent).orElseThrow();
+      configureIntendedArchitecture(client, projectKey, dependency);
+      ServerAnalysis.analyze(server, workspace, projectKey, "verify", "-Dsonar.scm.provider=git");
 
-      await().atMost(Duration.ofMinutes(2)).pollInterval(Duration.ofSeconds(3)).untilAsserted(() -> {
-        assertAnalyzedDependency(client, projectKey);
-        assertReportedDeviation(client, projectKey);
-      });
+      await().atMost(Duration.ofMinutes(2)).pollInterval(Duration.ofSeconds(3))
+        .untilAsserted(() -> assertReportedDeviation(client, projectKey, dependency));
     }
   }
 
-  private static void configureIntendedArchitecture(McpSyncClient client, String projectKey) {
+  private static void configureIntendedArchitecture(McpSyncClient client, String projectKey, Dependency dependency) {
     var intended = call(client, "architecture_get", Map.of("target", "intended", "projectKey", projectKey));
     var model = GSON.toJson(List.of(Map.of("type", "namespace", "language", "java", "label", "Server Java",
-      "groups", List.of(Map.of("label", "Consumer", "patterns", List.of(CONSUMER)), Map.of("label", "Model", "patterns", List.of(MODEL))),
+      "groups", List.of(Map.of("label", "Consumer", "patterns", List.of(dependency.from())),
+        Map.of("label", "Model", "patterns", List.of(dependency.to()))),
       "constraints", List.of(Map.of("from", "Model", "to", "Consumer")))));
     var created = call(client, "architecture_set", Map.of("target", "intended", "projectKey", projectKey,
       "revision", intended.get("revision").getAsString(), "model", model, "dryRun", false));
     assertThat(created.get("mode").getAsString()).isEqualTo("created");
   }
 
-  private static void assertAnalyzedDependency(McpSyncClient client, String projectKey) {
+  private static Optional<Dependency> findAnalyzedDependency(McpSyncClient client, String projectKey) {
     var current = call(client, "architecture_get", Map.of("target", "current", "projectKey", projectKey, "language", "java", "depth", 12));
     assertThat(current.get("projectKey").getAsString()).isEqualTo(projectKey);
-    assertThat(current.getAsJsonArray("graphs")).singleElement().satisfies(entry -> {
-      var graph = entry.getAsJsonObject();
-      assertThat(graph.get("language").getAsString()).isEqualTo("java");
-      assertThat(graph.getAsJsonArray("edges")).anySatisfy(edgeEntry -> {
-        var edge = edgeEntry.getAsJsonObject();
-        assertThat(edge.get("from").getAsString()).endsWith(CONSUMER);
-        assertThat(edge.get("to").getAsString()).endsWith(MODEL);
-        assertThat(edge.get("weight").getAsInt()).isPositive();
-      });
-    });
+    return current.getAsJsonArray("graphs").asList().stream()
+      .flatMap(graph -> graph.getAsJsonObject().getAsJsonArray("edges").asList().stream())
+      .map(JsonElement::getAsJsonObject)
+      .filter(edge -> edge.get("weight").getAsInt() > 0)
+      .map(edge -> new Dependency(edge.get("from").getAsString(), edge.get("to").getAsString()))
+      .filter(edge -> edge.from().endsWith(CONSUMER) && edge.to().endsWith(MODEL))
+      .findFirst();
   }
 
-  private static void assertReportedDeviation(McpSyncClient client, String projectKey) {
+  private static void assertReportedDeviation(McpSyncClient client, String projectKey, Dependency dependency) {
     var findings = call(client, "architecture_get", Map.of("target", "findings", "projectKey", projectKey,
       "language", "java", "category", "deviation", "type", "relationshipDeviation"));
     assertThat(findings.get("projectKey").getAsString()).isEqualTo(projectKey);
@@ -91,8 +91,8 @@ class ServerArchitectureFindingsITest {
       assertThat(finding.get("language").getAsString()).isEqualTo("java");
       var details = finding.getAsJsonObject("details");
       assertThat(details.get("reason").getAsString()).isEqualTo("disallowedDependency");
-      assertThat(details.get("fromNodeKey").getAsString()).endsWith(CONSUMER);
-      assertThat(details.get("toNodeKey").getAsString()).endsWith(MODEL);
+      assertThat(details.get("fromNodeKey").getAsString()).isEqualTo(dependency.from());
+      assertThat(details.get("toNodeKey").getAsString()).isEqualTo(dependency.to());
       assertThat(details.get("dependencyCount").getAsLong()).isPositive();
     });
     var total = findings.getAsJsonObject("page").get("total").getAsLong();
@@ -102,6 +102,9 @@ class ServerArchitectureFindingsITest {
       assertThat(item.get("language").getAsString()).isEqualTo("java");
       assertThat(item.getAsJsonObject("deviations").get("relationshipDeviation").getAsLong()).isEqualTo(total);
     });
+  }
+
+  private record Dependency(String from, String to) {
   }
 
 }
