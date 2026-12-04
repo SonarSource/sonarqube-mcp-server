@@ -36,8 +36,10 @@ class ServerIssueTriageITest {
   void should_accept_and_reopen_an_issue(@TempDir Path installation, @TempDir Path workspace, @TempDir Path storage)
     throws IOException, InterruptedException {
     try (var server = LocalSonarQubeServer.start(installation);
-      var project = ServerProject.createAnalyzed(server, workspace);
+      var project = ServerProject.create(server);
       var client = server.newClient(storage, "issues", false)) {
+      project.useIssueProfile();
+      project.analyze(workspace);
       var issueKey = findOpenIssueKey(client, project);
       transitionAndVerify(client, project, issueKey, "accept", "ACCEPTED");
       transitionAndVerify(client, project, issueKey, "reopen", "OPEN");
