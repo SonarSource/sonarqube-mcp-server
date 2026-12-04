@@ -1,4 +1,8 @@
+import java.io.OutputStream
 import java.net.URI
+import java.security.DigestInputStream
+import java.security.MessageDigest
+import java.util.HexFormat
 
 plugins {
     java
@@ -55,6 +59,10 @@ configurations.all {
             useVersion("1.28.0")
             because("CVE-2024-25710 + CVE-2024-26308")
         }
+        if (requested.group == "commons-codec" && requested.name == "commons-codec") {
+            useVersion("1.23.0")
+            because("CVE-2026-124077")
+        }
         if (requested.group.startsWith("tools.jackson")) {
             useVersion("3.2.4")
             because("CVE-2026-29062 + GHSA-72hv-8253-57qq + CVE-2026-68494 + CVE-2026-77310 + CVE-2026-83557 + CVE-2026-89407 + CVE-2026-91776 + CVE-2026-91777 + CVE-2026-110729")
@@ -72,9 +80,18 @@ dependencies {
     testImplementation(libs.testcontainers)
     testImplementation(libs.testcontainers.jupiter)
     testImplementation(libs.assertj)
+    testImplementation(libs.awaitility)
     testImplementation(libs.junit.jupiter)
+    testImplementation(libs.orchestrator.junit5)
     testRuntimeOnly(libs.junit.launcher)
 }
+
+val serverVersion = "25.1.0.102122"
+val serverDistribution = configurations.create("serverDistribution") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+dependencies.add(serverDistribution.name, "org.sonarsource.sonarqube:sonar-application:$serverVersion@zip")
 
 val cagVersion = rootProject.property("sonarContextAugmentationVersion") as String
 val cagArch = when (System.getProperty("os.arch")) {
@@ -130,9 +147,7 @@ tasks.test {
     enabled = false
 }
 
-tasks.register<Test>("integrationTest") {
-    description = "Runs integration tests for proxied MCP servers using Testcontainers"
-    group = "verification"
+fun Test.configureIntegrationTests() {
     doNotTrackState("Integration tests depend on live staging services")
 
     testClassesDirs = sourceSets["test"].output.classesDirs
@@ -158,5 +173,33 @@ tasks.register<Test>("integrationTest") {
     testLogging {
         events("passed", "skipped", "failed")
         showStandardStreams = true
+    }
+}
+
+tasks.register<Test>("integrationTest") {
+    description = "Runs the Cloud, transport, and proxy integration tests"
+    group = "verification"
+    configureIntegrationTests()
+    exclude("**/ServerSystemToolsITest.class")
+}
+
+tasks.register<Test>("serverIntegrationTest") {
+    description = "Runs integration tests against a disposable SonarQube Community Build instance"
+    group = "verification"
+    configureIntegrationTests()
+    include("**/ServerSystemToolsITest.class")
+    inputs.files(serverDistribution)
+    setEnvironment(System.getenv().filterKeys { it in setOf("PATH", "LANG", "LC_ALL", "SystemRoot", "WINDIR") })
+    System.getenv("TMPDIR")?.takeIf { it.isNotEmpty() }?.let {
+        systemProperty("java.io.tmpdir", it)
+    }
+    doFirst {
+        val zip = serverDistribution.singleFile
+        val sha256 = MessageDigest.getInstance("SHA-256")
+        DigestInputStream(zip.inputStream().buffered(), sha256).use { it.transferTo(OutputStream.nullOutputStream()) }
+        check(HexFormat.of().formatHex(sha256.digest()) == "1b37a6d6f882e32208620597706ee336e9a3495acff826421475618dc747feba") {
+            "Unexpected SHA-256 for SonarQube Community Build $serverVersion"
+        }
+        systemProperty("sonarqube.it.distribution", zip.absolutePath)
     }
 }
