@@ -10,10 +10,9 @@ on:
   merge_group:
   workflow_dispatch:
 
-# Workflow-level concurrency
+# Let running staging tests finish and remove the resources they created.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.ref_name != github.event.repository.default_branch }}
 
 # Required permissions for Vault OIDC and repo operations
 permissions:
@@ -22,6 +21,8 @@ permissions:
 
 jobs:
   build:
+    # The Build job and its dependent jobs use Vault credentials.
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: sonar-s
     name: Build
     outputs:
@@ -55,6 +56,8 @@ jobs:
             test_class: StdioTransportITest
           - name: HTTP
             test_class: HttpTransportITest
+          - name: Staging Catalog
+            test_class: StagingCatalogITest
           - name: ProxiedServer
             test_class: ProxiedServerITest
     steps:
@@ -95,17 +98,10 @@ jobs:
           SONARCLOUD_IT_TOKEN: ${{ steps.vault_it_token.outputs.vault && fromJSON(steps.vault_it_token.outputs.vault).SONARCLOUD_IT_TOKEN || '' }}
           DOWNLOADED_JAR_PATH: ${{ github.workspace }}/downloaded-plugin/sonarqube-mcp-server.jar
         run: |
-          ./gradlew :its:cleanIntegrationTest :its:integrationTest --tests "org.sonarsource.sonarqube.mcp.its.${{ matrix.test_class }}" --info
-
-      - name: Upload integration test reports
-        if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
-        with:
-          name: integration-test-reports-${{ matrix.name }}
-          path: |
-            its/build/test-results/integrationTest/
-            its/build/reports/tests/integrationTest/
-          if-no-files-found: error
+          if ! ./gradlew --no-scan :its:cleanIntegrationTest :its:integrationTest --tests "org.sonarsource.sonarqube.mcp.its.${{ matrix.test_class }}" >/dev/null 2>&1; then
+            printf '%s\n' 'Integration tests failed. Reproduce this suite locally for detailed diagnostics.' >&2
+            exit 1
+          fi
 
   promote:
     needs: [build, integration]
