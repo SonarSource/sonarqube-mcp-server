@@ -16,20 +16,11 @@
  */
 package org.sonarsource.sonarqube.mcp.its;
 
-import com.google.gson.JsonParser;
 import java.io.IOException;
-import java.net.URI;
-import java.net.http.HttpClient;
-import java.net.http.HttpRequest;
-import java.net.http.HttpResponse;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
-import java.util.Properties;
-import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
@@ -43,7 +34,6 @@ class LocalServerHotspotsITest {
   private static final String PROJECT = "mcp-server-hotspots-it";
   private static final String FILE_PATH = "src/main/java/sample/Dice.java";
   private static final String RULE = "java:S2245";
-  private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
 
   @Test
   void should_find_review_and_read_back_an_analyzed_hotspot(@TempDir Path installation, @TempDir Path workspace, @TempDir Path storage)
@@ -102,71 +92,7 @@ class LocalServerHotspotsITest {
       Files.copy(pom, workspace.resolve("pom.xml"));
     }
 
-    var log = workspace.resolve("scanner.log");
-    var report = workspace.resolve("report-task.txt").toAbsolutePath();
-    var command = new ArrayList<>(List.of("mvn", "--batch-mode", "--no-transfer-progress"));
-    var mavenRepository = System.getProperty("sonarqube.it.mavenRepository");
-    if (mavenRepository != null) {
-      // Keep Maven's Repox repository ID so it can use the artifacts cached by CI.
-      var settings = Files.writeString(workspace.resolve("settings.xml"), """
-        <settings>
-          <mirrors>
-            <mirror>
-              <id>sonarsource</id>
-              <mirrorOf>*</mirrorOf>
-              <url>https://repo.maven.apache.org/maven2</url>
-            </mirror>
-          </mirrors>
-        </settings>
-        """);
-      command.addAll(List.of("--offline", "--settings", settings.toString(), "-Dmaven.repo.local=" + mavenRepository));
-    }
-    command.addAll(List.of("compile", "sonar:sonar",
-      "-Dsonar.host.url=" + server.url(), "-Dsonar.projectKey=" + PROJECT, "-Dsonar.scm.disabled=true",
-      "-Dsonar.branch.autoconfig.disabled=true", "-Dsonar.scanner.skipJreProvisioning=true",
-      "-Dsonar.scanner.metadataFilePath=" + report));
-    var builder = new ProcessBuilder(command)
-      .directory(workspace.toFile()).redirectErrorStream(true).redirectOutput(log.toFile());
-    var environment = builder.environment();
-    environment.put("JAVA_HOME", System.getProperty("java.home"));
-    environment.put("MAVEN_SKIP_RC", "true");
-    environment.put("SONAR_TOKEN", server.token());
-    environment.put("SONAR_USER_HOME", workspace.resolve(".sonar").toString());
-
-    var process = builder.start();
-    try {
-      assertThat(process.waitFor(5, TimeUnit.MINUTES)).as("Maven analysis finished within five minutes").isTrue();
-      assertThat(process.exitValue()).as("Maven analysis log:%n%s", Files.readString(log).replace(server.token(), "[redacted]")).isZero();
-    } finally {
-      if (process.isAlive()) {
-        process.descendants().forEach(ProcessHandle::destroyForcibly);
-        process.destroyForcibly();
-      }
-    }
-
-    var metadata = new Properties();
-    try (var reader = Files.newBufferedReader(report)) {
-      metadata.load(reader);
-    }
-    awaitAnalysis(server, metadata.getProperty("ceTaskId"));
-  }
-
-  private static void awaitAnalysis(LocalSonarQubeServer server, String taskId) {
-    assertThat(taskId).isNotBlank();
-    var request = HttpRequest.newBuilder(URI.create(server.url() + "/api/ce/task?id=" + taskId))
-      .header("Authorization", "Bearer " + server.token()).timeout(REQUEST_TIMEOUT).build();
-    try (var http = HttpClient.newBuilder().connectTimeout(REQUEST_TIMEOUT).build()) {
-      await().alias("Server analysis " + taskId).atMost(Duration.ofMinutes(2)).pollInterval(Duration.ofSeconds(1)).until(() -> {
-        var response = http.send(request, HttpResponse.BodyHandlers.ofString());
-        assertThat(response.statusCode()).isEqualTo(200);
-        var status = JsonParser.parseString(response.body()).getAsJsonObject().getAsJsonObject("task").get("status").getAsString();
-        return switch (status) {
-          case "SUCCESS" -> true;
-          case "PENDING", "IN_PROGRESS" -> false;
-          default -> throw new IllegalStateException("Server analysis " + taskId + " returned " + status);
-        };
-      });
-    }
+    ServerAnalysis.analyze(server, workspace, PROJECT, "compile", "-Dsonar.scm.disabled=true");
   }
 
 }
