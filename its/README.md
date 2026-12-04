@@ -32,9 +32,11 @@ Suites that write to staging provision private test resources and remove them
 during teardown. A cancelled or killed job can leave them behind. Disposable
 Server suites generate their own credentials.
 Each Server suite runs Enterprise 2025.1 and the latest promoted development build
-in its integration job. For a local licensed run, set `MCP_SERVER_IT_ORCHESTRATOR_CONFIG`
-to a protected Orchestrator properties file and pass `-PserverItVersion=DEV` or
-`-PserverItVersion=2025.1.0.102418`. For 2025.1, set `MCP_SERVER_IT_DISTRIBUTION`
-to the official Enterprise distribution ZIP.
+in its integration job. For a local licensed run, point `MCP_SERVER_IT_ORCHESTRATOR_CONFIG`
+at a protected Orchestrator properties file. Set `github.token` in that file for
+license activation. For `-PserverItVersion=DEV`, also set `orchestrator.artifactory.url`
+and `orchestrator.artifactory.accessToken`. For `-PserverItVersion=2025.1.0.102418`,
+set `MCP_SERVER_IT_DISTRIBUTION` to the official `sonarqube-enterprise-2025.1.0.102418.zip`
+and keep the original file name.
 
 Reproduce a failed suite locally to inspect detailed output.
