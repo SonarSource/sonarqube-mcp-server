@@ -176,7 +176,7 @@ fun Test.configureIntegrationTests() {
     }
 }
 
-val serverTestClasses = listOf("**/ServerSystemToolsITest.class", "**/LocalServerHotspotsITest.class")
+val serverTestClasses = listOf("**/Server*ITest.class", "**/LocalServerHotspotsITest.class")
 
 tasks.register<Test>("integrationTest") {
     description = "Runs the Cloud, transport, and proxy integration tests"
@@ -186,11 +186,14 @@ tasks.register<Test>("integrationTest") {
 }
 
 tasks.register<Test>("serverIntegrationTest") {
-    description = "Runs integration tests against a disposable SonarQube Community Build instance"
+    description = "Runs integration tests against a disposable SonarQube instance"
     group = "verification"
     configureIntegrationTests()
     include(serverTestClasses)
-    inputs.files(serverDistribution)
+    val selectedServer = providers.gradleProperty("serverItVersion").orNull
+    if (selectedServer == null) {
+        inputs.files(serverDistribution)
+    }
     setEnvironment(System.getenv().filterKeys { it in setOf("PATH", "LANG", "LC_ALL", "SystemRoot", "WINDIR") })
     System.getenv("MCP_SERVER_IT_MAVEN_REPOSITORY")?.takeIf { it.isNotEmpty() }?.let {
         systemProperty("sonarqube.it.mavenRepository", it)
@@ -199,12 +202,25 @@ tasks.register<Test>("serverIntegrationTest") {
         systemProperty("java.io.tmpdir", it)
     }
     doFirst {
-        val zip = serverDistribution.singleFile
-        val sha256 = MessageDigest.getInstance("SHA-256")
-        DigestInputStream(zip.inputStream().buffered(), sha256).use { it.transferTo(OutputStream.nullOutputStream()) }
-        check(HexFormat.of().formatHex(sha256.digest()) == "1b37a6d6f882e32208620597706ee336e9a3495acff826421475618dc747feba") {
-            "Unexpected SHA-256 for SonarQube Community Build $serverVersion"
+        if (selectedServer != null) {
+            check(selectedServer == "2025.1.0.102418" || selectedServer == "DEV") {
+                "Server integration tests support 2025.1.0.102418 and DEV"
+            }
+            systemProperty("sonarqube.it.serverVersion", selectedServer)
+            systemProperty("sonarqube.it.orchestratorConfig", providers.environmentVariable("MCP_SERVER_IT_ORCHESTRATOR_CONFIG").get())
         }
-        systemProperty("sonarqube.it.distribution", zip.absolutePath)
+        if (selectedServer != "DEV") {
+            val zip = if (selectedServer == null) serverDistribution.singleFile else
+                file(providers.environmentVariable("MCP_SERVER_IT_DISTRIBUTION").get())
+            val expectedSha256 = if (selectedServer == null)
+                "1b37a6d6f882e32208620597706ee336e9a3495acff826421475618dc747feba" else
+                "e597ce20e967158b7df5714a9139de53f301884a9072d1b71b69a362623626cd"
+            val sha256 = MessageDigest.getInstance("SHA-256")
+            DigestInputStream(zip.inputStream().buffered(), sha256).use { it.transferTo(OutputStream.nullOutputStream()) }
+            check(HexFormat.of().formatHex(sha256.digest()) == expectedSha256) {
+                "Unexpected SHA-256 for SonarQube ${selectedServer ?: serverVersion}"
+            }
+            systemProperty("sonarqube.it.distribution", zip.absolutePath)
+        }
     }
 }
