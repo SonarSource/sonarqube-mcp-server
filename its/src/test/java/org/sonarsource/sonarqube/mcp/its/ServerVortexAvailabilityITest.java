@@ -24,6 +24,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
+import org.sonarsource.sonarqube.mcp.tools.system.SystemInfoTool;
 import org.sonarsource.sonarqube.mcp.tools.system.SystemStatusTool;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -40,10 +41,11 @@ class ServerVortexAvailabilityITest {
       var status = call(client, SystemStatusTool.TOOL_NAME, Map.of());
       assertThat(status.get("version").getAsString()).isEqualTo("2025.1.0.102418");
 
-      assertThat(client.listTools().tools()).extracting(McpSchema.Tool::name).isNotEmpty().doesNotContain(
-        "get_guidelines", "run_advanced_code_analysis", "search_by_signature_patterns", "search_by_body_patterns", "get_source_code",
-        "get_upstream_call_flow", "get_downstream_call_flow", "get_type_hierarchy", "get_references", "check_dependency",
-        "get_architecture_constraints", "get_navigation_map");
+      assertThat(client.listTools().tools()).extracting(McpSchema.Tool::name)
+        .contains(SystemStatusTool.TOOL_NAME, SystemInfoTool.TOOL_NAME)
+        .doesNotContain("get_guidelines", "run_advanced_code_analysis", "search_by_signature_patterns", "search_by_body_patterns", "get_source_code",
+          "get_upstream_call_flow", "get_downstream_call_flow", "get_type_hierarchy", "get_references", "check_dependency",
+          "get_architecture_constraints", "get_navigation_map");
     }
   }
 
