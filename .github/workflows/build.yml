@@ -81,6 +81,8 @@ jobs:
             server_test_class: ServerPortfoliosITest
           - name: Staging Duplication
             test_class: StagingDuplicationITest
+            server_test_class: ServerDuplicationITest
+            server_maven_fixture: its/projects/mcp-staging-java/pom.xml
           - name: Staging File Coverage
             test_class: StagingFileCoverageITest
           - name: Staging Pull Requests
