@@ -61,6 +61,8 @@ jobs:
             server_test_class: ServerCatalogITest
           - name: Staging Project
             test_class: StagingProjectITest
+            server_test_class: ServerProjectITest
+            server_maven_fixture: its/projects/mcp-staging-java/pom.xml
           - name: Staging Source
             test_class: StagingSourceITest
           - name: Staging Issue Triage
