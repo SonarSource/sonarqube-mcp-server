@@ -41,7 +41,7 @@ import static org.sonarsource.sonarqube.mcp.its.LocalSonarQubeServer.call;
 class LocalServerHotspotsITest {
 
   private static final String PROJECT = "mcp-server-hotspots-it";
-  private static final String FILE_PATH = "src/main/java/sample/Dice.java";
+  private static final String FILE_PATH = "src/main/java/sample/TokenGenerator.java";
   private static final String RULE = "java:S2245";
   private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
 
@@ -92,9 +92,9 @@ class LocalServerHotspotsITest {
 
       import java.util.Random;
 
-      public final class Dice {
-        public int roll() {
-          return new Random().nextInt(6) + 1;
+      public final class TokenGenerator {
+        public int generateToken() {
+          return new Random().nextInt();
         }
       }
       """);
