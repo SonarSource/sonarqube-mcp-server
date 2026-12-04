@@ -52,6 +52,7 @@ final class LocalSonarQubeServer implements AutoCloseable {
 
   private static final String ADMIN_LOGIN = "admin";
   private static final String LOOPBACK = "127.0.0.1";
+  private static final String DISABLED_TELEMETRY_URL = "http://" + LOOPBACK + ":1";
   private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
 
   private final Orchestrator orchestrator;
@@ -77,6 +78,9 @@ final class LocalSonarQubeServer implements AutoCloseable {
       .setServerProperty("sonar.web.host", LOOPBACK)
       .setServerProperty("sonar.search.host", LOOPBACK)
       .setServerProperty("sonar.telemetry.enable", "false")
+      .setServerProperty("sonar.telemetry.url", DISABLED_TELEMETRY_URL)
+      .setServerProperty("sonar.telemetry.metrics.url", DISABLED_TELEMETRY_URL)
+      .setServerProperty("sonar.gessie.url", DISABLED_TELEMETRY_URL)
       .setServerProperty("sonar.es.bootstrap.checks.disable", "true")
       .setServerProperty("sonar.web.javaAdditionalOpts", "-Djava.security.manager=allow")
       .setServerProperty("sonar.ce.javaAdditionalOpts", "-Djava.security.manager=allow")
