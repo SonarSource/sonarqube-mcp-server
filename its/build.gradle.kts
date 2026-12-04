@@ -176,20 +176,25 @@ fun Test.configureIntegrationTests() {
     }
 }
 
+val serverTestClasses = listOf("**/ServerSystemToolsITest.class", "**/LocalServerHotspotsITest.class")
+
 tasks.register<Test>("integrationTest") {
     description = "Runs the Cloud, transport, and proxy integration tests"
     group = "verification"
     configureIntegrationTests()
-    exclude("**/ServerSystemToolsITest.class")
+    exclude(serverTestClasses)
 }
 
 tasks.register<Test>("serverIntegrationTest") {
     description = "Runs integration tests against a disposable SonarQube Community Build instance"
     group = "verification"
     configureIntegrationTests()
-    include("**/ServerSystemToolsITest.class")
+    include(serverTestClasses)
     inputs.files(serverDistribution)
     setEnvironment(System.getenv().filterKeys { it in setOf("PATH", "LANG", "LC_ALL", "SystemRoot", "WINDIR") })
+    System.getenv("MCP_SERVER_IT_MAVEN_REPOSITORY")?.takeIf { it.isNotEmpty() }?.let {
+        systemProperty("sonarqube.it.mavenRepository", it)
+    }
     System.getenv("TMPDIR")?.takeIf { it.isNotEmpty() }?.let {
         systemProperty("java.io.tmpdir", it)
     }
