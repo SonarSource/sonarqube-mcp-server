@@ -72,6 +72,8 @@ jobs:
             test_class: StagingDuplicationITest
           - name: Staging File Coverage
             test_class: StagingFileCoverageITest
+          - name: Staging Pull Requests
+            test_class: StagingPullRequestsITest
           - name: ProxiedServer
             test_class: ProxiedServerITest
     steps:
