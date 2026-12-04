@@ -131,6 +131,9 @@ final class SonarCloudStagingProject implements AutoCloseable {
     environment.keySet().removeIf(key -> key.startsWith("GIT_"));
     environment.put("GIT_CONFIG_NOSYSTEM", "1");
     environment.put("GIT_CONFIG_GLOBAL", workspace.resolve("git-config").toString());
+    // Git versions before 2.32 do not support GIT_CONFIG_GLOBAL.
+    environment.put("HOME", workspace.toString());
+    environment.put("XDG_CONFIG_HOME", workspace.resolve("xdg-config").toString());
     var process = builder.start();
     try {
       if (!process.waitFor(30, TimeUnit.SECONDS)) {
