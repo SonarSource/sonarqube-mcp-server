@@ -35,6 +35,7 @@ class ServerConnectedAnalysisITest {
     try (var server = LocalSonarQubeServer.start(installation);
       var project = ServerProject.create(server);
       var client = server.newClientWithLocalAnalysis(storage)) {
+      project.useIssueProfile();
       var file = """
         public class Report {
           public static int total() {
@@ -50,9 +51,7 @@ class ServerConnectedAnalysisITest {
           .contains(ServerProject.ISSUE_RULE);
       });
 
-      var profile = "MCP snippet integration test";
-      project.post("/api/qualityprofiles/create", Map.of("language", "java", "name", profile));
-      project.post("/api/qualityprofiles/add_project", Map.of("language", "java", "qualityProfile", profile, "project", project.projectKey()));
+      project.useEmptyJavaProfile();
 
       var result = call(client, "analyze_code_snippet", arguments);
       assertThat(result.getAsJsonArray("issues")).isEmpty();
