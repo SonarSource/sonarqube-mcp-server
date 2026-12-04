@@ -55,8 +55,7 @@ class ServerConnectedAnalysisITest {
       project.post("/api/qualityprofiles/add_project", Map.of("language", "java", "qualityProfile", profile, "project", project.projectKey()));
 
       var result = call(client, "analyze_code_snippet", arguments);
-      assertThat(result.getAsJsonArray("issues")).extracting(issue -> issue.getAsJsonObject().get("ruleKey").getAsString())
-        .doesNotContain(ServerProject.ISSUE_RULE);
+      assertThat(result.getAsJsonArray("issues")).isEmpty();
     }
   }
 
