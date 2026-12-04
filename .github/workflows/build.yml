@@ -48,8 +48,6 @@ jobs:
     needs: [build]
     runs-on: github-ubuntu-latest-m
     name: IT - ${{ matrix.name }}
-    env:
-      IT_TASK: ${{ matrix.local_server && 'serverIntegrationTest' || 'integrationTest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -99,11 +97,10 @@ jobs:
           - name: ProxiedServer
             test_class: ProxiedServerITest
           - name: Server System
-            test_class: ServerSystemToolsITest
-            local_server: true
+            server_test_class: ServerSystemToolsITest
           - name: Server Hotspots
-            test_class: LocalServerHotspotsITest
-            local_server: true
+            server_test_class: LocalServerHotspotsITest
+            server_maven_fixture: its/src/test/resources/server-hotspot-fixture/pom.xml
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -112,19 +109,27 @@ jobs:
           version: 2026.6.1
 
       - name: Vault (SonarCloud IT token)
-        if: ${{ !matrix.local_server }}
+        if: ${{ matrix.test_class }}
         id: vault_it_token
         uses: SonarSource/vault-action-wrapper@a7fa5fd4a4e4e0f2593f6137c0812cac196cf4ce # 3.7.0
         with:
           secrets: |
             development/team/sonarlint/kv/data/sonarcloud-it token | SONARCLOUD_IT_TOKEN;
 
+      - name: Vault (SonarQube Server test license)
+        if: ${{ matrix.server_test_class }}
+        id: vault_server
+        uses: SonarSource/vault-action-wrapper@a7fa5fd4a4e4e0f2593f6137c0812cac196cf4ce # 3.7.0
+        with:
+          secrets: |
+            development/github/token/licenses-ro token | SQS_LICENSE_TOKEN;
+
       - uses: SonarSource/ci-github-actions/config-gradle@62463382a24f2004ffa20adbe9985f6459e031e6 # 2.3.0
         with:
           artifactory-reader-role: private-reader
 
       - name: Configure Maven for integration tests
-        if: ${{ startsWith(matrix.test_class, 'Staging') || matrix.test_class == 'LocalServerHotspotsITest' }}
+        if: ${{ startsWith(matrix.test_class, 'Staging') || matrix.server_maven_fixture }}
         uses: SonarSource/ci-github-actions/config-maven@62463382a24f2004ffa20adbe9985f6459e031e6 # 2.3.0
         env:
           BUILD_NUMBER: ${{ github.run_number }}
@@ -132,15 +137,16 @@ jobs:
           artifactory-reader-role: private-reader
 
       - name: Cache the Server analysis dependencies locally
-        if: ${{ matrix.test_class == 'LocalServerHotspotsITest' }}
+        if: ${{ matrix.server_maven_fixture }}
+        env:
+          SERVER_MAVEN_FIXTURE: ${{ matrix.server_maven_fixture }}
         run: |
-          if ! mvn --batch-mode --no-transfer-progress \
-            -f its/src/test/resources/server-hotspot-fixture/pom.xml \
+          fixture="$(mktemp -d "$RUNNER_TEMP/mcp-maven-fixture.XXXXXX")"
+          trap 'rm -rf "$fixture"' EXIT
+          cp -R "$(dirname "$SERVER_MAVEN_FIXTURE")/." "$fixture"
+          mvn --batch-mode --no-transfer-progress -f "$fixture/pom.xml" \
             -Dmaven.repo.local="$RUNNER_TEMP/mcp-server-maven" \
-            org.apache.maven.plugins:maven-dependency-plugin:3.10.0:go-offline >/dev/null 2>&1; then
-            printf '%s\n' 'Could not prepare Maven dependencies for the Server integration tests.' >&2
-            exit 1
-          fi
+            org.apache.maven.plugins:maven-dependency-plugin:3.10.0:go-offline verify >/dev/null 2>&1
 
       - name: Download plugin from Artifactory
         env:
@@ -158,11 +164,46 @@ jobs:
           mv sonarqube-mcp-server.jar ${GITHUB_WORKSPACE}/downloaded-plugin/
 
       - name: Run Integration Tests
+        if: ${{ matrix.test_class }}
         env:
-          MCP_SERVER_IT_MAVEN_REPOSITORY: ${{ matrix.test_class == 'LocalServerHotspotsITest' && format('{0}/mcp-server-maven', runner.temp) || '' }}
           SONARCLOUD_IT_TOKEN: ${{ steps.vault_it_token.outputs.vault && fromJSON(steps.vault_it_token.outputs.vault).SONARCLOUD_IT_TOKEN || '' }}
           DOWNLOADED_JAR_PATH: ${{ github.workspace }}/downloaded-plugin/sonarqube-mcp-server.jar
-        run: ./gradlew --no-scan ":its:clean${IT_TASK^}" ":its:$IT_TASK" --tests "org.sonarsource.sonarqube.mcp.its.${{ matrix.test_class }}" >/dev/null 2>&1
+        run: ./gradlew --no-scan :its:cleanIntegrationTest :its:integrationTest --tests "org.sonarsource.sonarqube.mcp.its.${{ matrix.test_class }}" >/dev/null 2>&1
+
+      - name: Run SonarQube Server integration tests
+        if: ${{ matrix.server_test_class }}
+        env:
+          SQS_LICENSE_TOKEN: ${{ fromJSON(steps.vault_server.outputs.vault || '{}').SQS_LICENSE_TOKEN }}
+          SERVER_TEST_CLASS: ${{ matrix.server_test_class }}
+          MCP_SERVER_IT_MAVEN_REPOSITORY: ${{ matrix.server_maven_fixture && format('{0}/mcp-server-maven', runner.temp) || '' }}
+          DOWNLOADED_JAR_PATH: ${{ github.workspace }}/downloaded-plugin/sonarqube-mcp-server.jar
+        run: |
+          set -euo pipefail
+          umask 077
+          qa_dir="$(mktemp -d "$RUNNER_TEMP/mcp-server.XXXXXX")"
+          min_version=2025.1.0.102418
+          archive="sonarqube-enterprise-$min_version.zip"
+          export MCP_SERVER_IT_ORCHESTRATOR_CONFIG="$qa_dir/orchestrator.properties"
+          export MCP_SERVER_IT_DISTRIBUTION="$qa_dir/$archive"
+          trap 'rm -f "$MCP_SERVER_IT_ORCHESTRATOR_CONFIG" "$MCP_SERVER_IT_DISTRIBUTION" "$qa_dir/gradle.log"; rmdir "$qa_dir"' EXIT
+          printf '%s\n' \
+            "github.token=$SQS_LICENSE_TOKEN" \
+            "orchestrator.artifactory.url=$ARTIFACTORY_URL" \
+            "orchestrator.artifactory.accessToken=$ARTIFACTORY_ACCESS_TOKEN" > "$MCP_SERVER_IT_ORCHESTRATOR_CONFIG"
+          unset SQS_LICENSE_TOKEN
+          curl --fail --silent --show-error --location --retry 3 \
+            -o "$MCP_SERVER_IT_DISTRIBUTION" "https://binaries.sonarsource.com/CommercialDistribution/sonarqube-enterprise/$archive"
+          status=0
+          for version in "$min_version" DEV; do
+            version_status=0
+            ./gradlew --console=plain --no-scan :its:cleanServerIntegrationTest :its:serverIntegrationTest "-PserverItVersion=$version" \
+              --tests "org.sonarsource.sonarqube.mcp.its.$SERVER_TEST_CLASS" > "$qa_dir/gradle.log" 2>&1 || version_status=$?
+            printf 'SonarQube Server %s exited with %s\n' "$version" "$version_status"
+            # Emit exception classes and Java file locations only.
+            sed -nE 's/^[[:space:]]*((java\.lang|org\.opentest4j|org\.awaitility\.core)\.[[:alpha:]]+ at (LocalSonarQubeServer|LocalServerHotspotsITest|Server[[:alpha:]]+)\.java:[[:digit:]]+)$/\1/p' "$qa_dir/gradle.log"
+            status=$((status || version_status))
+          done
+          exit "$status"
 
   promote:
     needs: [build, integration]
