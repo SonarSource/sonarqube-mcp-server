@@ -99,6 +99,7 @@ jobs:
           - name: Staging Architecture Writes
             test_class: StagingArchitectureWritesITest
             server_test_class: ServerArchitectureITest
+            server_maven_fixture: its/projects/mcp-staging-java/pom.xml
           - name: Staging Connected Analysis
             test_class: StagingConnectedAnalysisITest
             server_test_class: ServerConnectedAnalysisITest
