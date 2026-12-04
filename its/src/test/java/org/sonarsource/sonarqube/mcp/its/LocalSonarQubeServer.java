@@ -53,6 +53,7 @@ final class LocalSonarQubeServer implements AutoCloseable {
   private static final String ADMIN_LOGIN = "admin";
   private static final String LOOPBACK = "127.0.0.1";
   private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
+  private static final Duration LOCAL_ANALYSIS_REQUEST_TIMEOUT = Duration.ofSeconds(90);
 
   private final Orchestrator orchestrator;
   private final String url;
@@ -124,6 +125,14 @@ final class LocalSonarQubeServer implements AutoCloseable {
   }
 
   McpSyncClient newClient(Path storage, String toolsets, boolean readOnly) {
+    return newClient(storage, toolsets, readOnly, false);
+  }
+
+  McpSyncClient newClientWithLocalAnalysis(Path storage) {
+    return newClient(storage, "analysis", true, true);
+  }
+
+  private McpSyncClient newClient(Path storage, String toolsets, boolean readOnly, boolean forceLocalAnalysis) {
     var java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
     var parameters = ServerParameters.builder(java)
       .args("-jar", McpServerTestContainers.getJarPath())
@@ -138,6 +147,7 @@ final class LocalSonarQubeServer implements AutoCloseable {
         entry("SONARQUBE_TOKEN", token),
         entry("SONARQUBE_TOOLSETS", toolsets),
         entry("SONARQUBE_READ_ONLY", Boolean.toString(readOnly)),
+        entry("SONARQUBE_FORCE_LOCAL_ANALYSIS", Boolean.toString(forceLocalAnalysis)),
         entry("SONARQUBE_DEBUG_ENABLED", "false"),
         entry("TELEMETRY_DISABLED", "true")))
       .build();
@@ -145,7 +155,8 @@ final class LocalSonarQubeServer implements AutoCloseable {
     transport.setStdErrorHandler(ignored -> {
       // Do not forward raw child output to the public CI logs.
     });
-    var client = McpClient.sync(transport).requestTimeout(REQUEST_TIMEOUT).initializationTimeout(Duration.ofSeconds(90)).build();
+    var requestTimeout = forceLocalAnalysis ? LOCAL_ANALYSIS_REQUEST_TIMEOUT : REQUEST_TIMEOUT;
+    var client = McpClient.sync(transport).requestTimeout(requestTimeout).initializationTimeout(Duration.ofSeconds(90)).build();
     try {
       client.initialize();
       return client;
