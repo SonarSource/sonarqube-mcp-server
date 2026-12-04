@@ -41,6 +41,7 @@ class ServerProjectITest {
       assertThat(before.getAsJsonArray("conditions")).isEmpty();
 
       configureQualityGate(project);
+      project.useIssueProfile();
       project.analyze(workspace);
 
       assertProjectDiscovery(client, project);
