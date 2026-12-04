@@ -29,5 +29,4 @@ Suites that write to staging provision private test resources and remove them
 during teardown. A cancelled or killed job can leave them behind. Disposable
 Server suites generate their own credentials.
 
-Public CI publishes aggregate integration test counts and the names of failed
-tests. Reproduce a failed suite locally to inspect detailed output.
+Reproduce a failed suite locally to inspect detailed output.
