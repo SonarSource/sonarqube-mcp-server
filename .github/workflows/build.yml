@@ -147,11 +147,7 @@ jobs:
         env:
           SONARCLOUD_IT_TOKEN: ${{ steps.vault_it_token.outputs.vault && fromJSON(steps.vault_it_token.outputs.vault).SONARCLOUD_IT_TOKEN || '' }}
           DOWNLOADED_JAR_PATH: ${{ github.workspace }}/downloaded-plugin/sonarqube-mcp-server.jar
-        run: |
-          if ! ./gradlew --no-scan ":its:clean${IT_TASK^}" ":its:$IT_TASK" --tests "org.sonarsource.sonarqube.mcp.its.${{ matrix.test_class }}" >/dev/null 2>&1; then
-            printf '%s\n' 'Integration tests failed. Reproduce this suite locally for detailed diagnostics.' >&2
-            exit 1
-          fi
+        run: ./gradlew --no-scan ":its:clean${IT_TASK^}" ":its:$IT_TASK" --tests "org.sonarsource.sonarqube.mcp.its.${{ matrix.test_class }}" >/dev/null 2>&1
 
   promote:
     needs: [build, integration]
