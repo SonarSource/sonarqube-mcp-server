@@ -16,6 +16,7 @@
  */
 package org.sonarsource.sonarqube.mcp.its;
 
+import com.google.gson.JsonElement;
 import com.google.gson.JsonParser;
 import java.io.IOException;
 import java.net.URI;
@@ -28,10 +29,16 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Properties;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.condition.DisabledIfSystemProperty;
+import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
+import org.sonarsource.sonarqube.mcp.tools.issues.ChangeIssueStatusTool;
+import org.sonarsource.sonarqube.mcp.tools.issues.SearchIssuesTool;
+import org.sonarsource.sonarqube.mcp.tools.rules.ShowRuleTool;
 
 import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -46,6 +53,7 @@ class LocalServerHotspotsITest {
   private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
 
   @Test
+  @DisabledIfSystemProperty(named = "sonarqube.it.serverVersion", matches = "DEV")
   void should_find_review_and_read_back_an_analyzed_hotspot(@TempDir Path installation, @TempDir Path workspace, @TempDir Path storage)
     throws IOException, InterruptedException {
     try (var server = LocalSonarQubeServer.start(installation)) {
@@ -80,6 +88,41 @@ class LocalServerHotspotsITest {
         assertThat(reviewed.get("resolution").getAsString()).isEqualTo("SAFE");
         assertThat(reviewed.getAsJsonArray("comments")).singleElement().satisfies(entry ->
           assertThat(entry.getAsJsonObject().get("markdown").getAsString()).isEqualTo(reviewNote));
+      }
+    }
+  }
+
+  @Test
+  @EnabledIfSystemProperty(named = "sonarqube.it.serverVersion", matches = "DEV")
+  void should_find_and_review_the_analyzed_security_issue(@TempDir Path installation, @TempDir Path workspace, @TempDir Path storage)
+    throws IOException, InterruptedException {
+    try (var server = LocalSonarQubeServer.start(installation)) {
+      analyzeFixture(server, workspace);
+
+      try (var client = server.newClient(storage, "security-hotspots,issues,rules", false)) {
+        var rule = call(client, ShowRuleTool.TOOL_NAME, Map.of(ShowRuleTool.KEY_PROPERTY, RULE));
+        assertThat(rule.get("type").getAsString()).isEqualTo("VULNERABILITY");
+        var hotspots = call(client, "search_security_hotspots", Map.of("projectKey", PROJECT));
+        assertThat(hotspots.getAsJsonArray("hotspots")).isEmpty();
+
+        var issue = await().atMost(Duration.ofSeconds(30)).until(() -> call(client, SearchIssuesTool.TOOL_NAME, Map.of(
+          SearchIssuesTool.FILES_PROPERTY, List.of(PROJECT + ":" + FILE_PATH),
+          SearchIssuesTool.ISSUE_STATUSES_PROPERTY, List.of("OPEN"))).getAsJsonArray("issues").asList().stream()
+          .map(JsonElement::getAsJsonObject)
+          .filter(entry -> RULE.equals(entry.get("rule").getAsString()))
+          .findFirst(), Optional::isPresent).orElseThrow();
+        var issueKey = issue.get("key").getAsString();
+        assertThat(issueKey).isNotBlank();
+
+        var review = call(client, ChangeIssueStatusTool.TOOL_NAME, Map.of(ChangeIssueStatusTool.KEY_PROPERTY, issueKey,
+          ChangeIssueStatusTool.STATUS_PROPERTY, "accept", ChangeIssueStatusTool.COMMENT_PROPERTY, "Reviewed the synthetic fixture"));
+        assertThat(review.get("success").getAsBoolean()).isTrue();
+        await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
+          var accepted = call(client, SearchIssuesTool.TOOL_NAME, Map.of(SearchIssuesTool.ISSUE_KEY_PROPERTY, List.of(issueKey),
+            SearchIssuesTool.ISSUE_STATUSES_PROPERTY, List.of("ACCEPTED")));
+          assertThat(accepted.getAsJsonArray("issues"))
+            .extracting(entry -> entry.getAsJsonObject().get("key").getAsString()).containsExactly(issueKey);
+        });
       }
     }
   }
