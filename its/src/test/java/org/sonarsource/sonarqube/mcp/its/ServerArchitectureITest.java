@@ -47,6 +47,7 @@ class ServerArchitectureITest {
     try (var server = LocalSonarQubeServer.start(installation);
       var client = server.newClient(storage, "architecture", false)) {
       assertThat(client.listTools().tools()).extracting(McpSchema.Tool::name)
+        .isNotEmpty()
         .doesNotContain(ARCHITECTURE_GET, ARCHITECTURE_SET);
     }
   }

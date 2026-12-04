@@ -18,6 +18,7 @@ package org.sonarsource.sonarqube.mcp.its;
 
 import com.google.gson.JsonElement;
 import io.modelcontextprotocol.client.McpSyncClient;
+import io.modelcontextprotocol.spec.McpSchema;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Map;
@@ -83,8 +84,7 @@ class ServerCatalogITest {
       var metric = entry.getAsJsonObject();
       assertThat(metric.get("key").getAsString()).isNotBlank();
       assertThat(metric.get("type").getAsString()).isNotBlank();
-    });
-    assertThat(secondPageMetrics).anySatisfy(entry ->
+    }).anySatisfy(entry ->
       assertThat(entry.getAsJsonObject().get("key").getAsString()).isNotIn(firstPageKeys));
   }
 
@@ -111,7 +111,7 @@ class ServerCatalogITest {
 
   @Test
   void should_omit_cloud_only_tools_from_the_catalog() {
-    assertThat(client.listTools().tools()).extracting(tool -> tool.name()).doesNotContain(
+    assertThat(client.listTools().tools()).extracting(McpSchema.Tool::name).isNotEmpty().doesNotContain(
       "list_organizations",
       "list_enterprises",
       "start_agentic_readiness_assessment",

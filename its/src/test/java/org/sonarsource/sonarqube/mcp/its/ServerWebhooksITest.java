@@ -36,6 +36,7 @@ import org.sonarsource.sonarqube.mcp.tools.webhooks.CreateWebhookTool;
 import org.sonarsource.sonarqube.mcp.tools.webhooks.ListWebhooksTool;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.sonarsource.sonarqube.mcp.its.LocalSonarQubeServer.call;
 
 class ServerWebhooksITest {
@@ -91,7 +92,7 @@ class ServerWebhooksITest {
     assertThat(key).isNotBlank();
 
     var listed = call(client, ListWebhooksTool.TOOL_NAME, listScope);
-    assertThat(listed.toString().contains(secret)).as("listed response contains the signing secret").isFalse();
+    assertFalse(listed.toString().contains(secret), "Listed response contains the signing secret");
     assertThat(listed.getAsJsonArray("webhooks")).anySatisfy(entry -> {
       var webhook = entry.getAsJsonObject();
       assertThat(webhook.get("key").getAsString()).isEqualTo(key);
@@ -100,7 +101,7 @@ class ServerWebhooksITest {
   }
 
   private static void assertWebhookDetails(JsonObject webhook, String name, String secret) {
-    assertThat(webhook.toString().contains(secret)).as("response contains the signing secret").isFalse();
+    assertFalse(webhook.toString().contains(secret), "Webhook response contains the signing secret");
     assertThat(webhook.keySet()).doesNotContain("secret");
     assertThat(webhook.get("name").getAsString()).isEqualTo(name);
     assertThat(webhook.get("url").getAsString()).isEqualTo(WEBHOOK_URL);

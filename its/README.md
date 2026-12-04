@@ -9,7 +9,7 @@ Cloud EU Staging and disposable SonarQube instances.
 Use Java 21. The transport and proxy container suites require Docker.
 The Server integration tests use Orchestrator and default to Community Build locally. Set
 `TMPDIR` to a filesystem with free space if the default temporary volume is nearly full.
-Install Maven for suites that run an analysis. Cloud staging analyses require Git 2.28 or later.
+Install Maven for suites that run an analysis. The analyzed project fixtures require Git 2.28 or later.
 Suites that launch the native Vortex binary
 directly require Linux. For Cloud staging tests, provide the integration
 credential from Vault through `SONARCLOUD_IT_TOKEN`. Its user must belong to
