@@ -20,6 +20,7 @@ From the repository root, run both tasks for the full suite or select a test cla
 ```bash
 ./gradlew :its:integrationTest :its:serverIntegrationTest
 ./gradlew :its:integrationTest --tests '*TestClassName'
+./gradlew :its:serverIntegrationTest --tests '*TestClassName'
 ```
 
 Integration tests run separately from `./gradlew test` and `./gradlew build`.
@@ -31,5 +32,4 @@ Suites that write to staging provision private test resources and remove them
 during teardown. A cancelled or killed job can leave them behind. Disposable
 Server suites generate their own credentials.
 
-Public CI publishes aggregate integration test counts and the names of failed
-tests. Reproduce a failed suite locally to inspect detailed output.
+Reproduce a failed suite locally to inspect detailed output.
