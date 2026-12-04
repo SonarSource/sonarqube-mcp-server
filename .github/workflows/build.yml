@@ -188,7 +188,7 @@ jobs:
           archive="sonarqube-enterprise-$min_version.zip"
           export MCP_SERVER_IT_ORCHESTRATOR_CONFIG="$qa_dir/orchestrator.properties"
           export MCP_SERVER_IT_DISTRIBUTION="$qa_dir/$archive"
-          trap 'rm -f "$MCP_SERVER_IT_ORCHESTRATOR_CONFIG" "$MCP_SERVER_IT_DISTRIBUTION"; rmdir "$qa_dir"' EXIT
+          trap 'rm -f "$MCP_SERVER_IT_ORCHESTRATOR_CONFIG" "$MCP_SERVER_IT_DISTRIBUTION" "$qa_dir/gradle.log"; rmdir "$qa_dir"' EXIT
           printf '%s\n' \
             "github.token=$SQS_LICENSE_TOKEN" \
             "orchestrator.artifactory.url=$ARTIFACTORY_URL" \
@@ -198,9 +198,13 @@ jobs:
             -o "$MCP_SERVER_IT_DISTRIBUTION" "https://binaries.sonarsource.com/CommercialDistribution/sonarqube-enterprise/$archive"
           status=0
           for version in "$min_version" DEV; do
-            printf 'SonarQube Server %s\n' "$version"
-            ./gradlew --no-scan :its:cleanServerIntegrationTest :its:serverIntegrationTest "-PserverItVersion=$version" \
-              --tests "org.sonarsource.sonarqube.mcp.its.$SERVER_TEST_CLASS" >/dev/null 2>&1 || status=$?
+            version_status=0
+            ./gradlew --console=plain --no-scan :its:cleanServerIntegrationTest :its:serverIntegrationTest "-PserverItVersion=$version" \
+              --tests "org.sonarsource.sonarqube.mcp.its.$SERVER_TEST_CLASS" > "$qa_dir/gradle.log" 2>&1 || version_status=$?
+            printf 'SonarQube Server %s exited with %s\n' "$version" "$version_status"
+            # Emit exception classes and Java file locations only.
+            sed -nE 's/^[[:space:]]*((java\.lang|org\.opentest4j|org\.awaitility\.core)\.[[:alpha:]]+ at (LocalSonarQubeServer|LocalServerHotspotsITest|Server[[:alpha:]]+)\.java:[[:digit:]]+)$/\1/p' "$qa_dir/gradle.log"
+            status=$((status || version_status))
           done
           exit "$status"
 
