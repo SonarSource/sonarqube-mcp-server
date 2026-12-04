@@ -19,6 +19,7 @@ package org.sonarsource.sonarqube.mcp.its;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.io.IOException;
 import java.nio.file.Path;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIfSystemProperty;
 import org.junit.jupiter.api.io.TempDir;
@@ -26,6 +27,7 @@ import org.sonarsource.sonarqube.mcp.tools.dependencyrisks.SearchDependencyRisks
 import org.sonarsource.sonarqube.mcp.tools.projects.SearchMyProjectsTool;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.sonarsource.sonarqube.mcp.its.LocalSonarQubeServer.call;
 
 class ServerDependencyRisksITest {
 
@@ -38,6 +40,27 @@ class ServerDependencyRisksITest {
       assertThat(client.listTools().tools()).extracting(McpSchema.Tool::name)
         .contains(SearchMyProjectsTool.TOOL_NAME)
         .doesNotContain(SearchDependencyRisksTool.TOOL_NAME);
+    }
+  }
+
+  @Test
+  @EnabledIfSystemProperty(named = "sonarqube.it.serverVersion", matches = "DEV")
+  void should_read_an_empty_dependency_risk_page(@TempDir Path installation, @TempDir Path storage)
+    throws IOException, InterruptedException {
+    try (var server = LocalSonarQubeServer.start(installation, Map.of("sonar.sca.featureEnabled", "true"));
+      var project = ServerProject.create(server);
+      var client = server.newClient(storage, "dependency-risks", true)) {
+      assertThat(client.listTools().tools()).extracting(McpSchema.Tool::name).contains(SearchDependencyRisksTool.TOOL_NAME);
+
+      var result = call(client, SearchDependencyRisksTool.TOOL_NAME,
+        Map.of(SearchDependencyRisksTool.PROJECT_KEY_PROPERTY, project.projectKey(),
+          SearchDependencyRisksTool.PAGE_INDEX_PROPERTY, 1, SearchDependencyRisksTool.PAGE_SIZE_PROPERTY, 1));
+
+      assertThat(result.getAsJsonArray("issuesReleases")).isEmpty();
+      var paging = result.getAsJsonObject("paging");
+      assertThat(paging.get("pageIndex").getAsInt()).isEqualTo(1);
+      assertThat(paging.get("pageSize").getAsInt()).isEqualTo(1);
+      assertThat(paging.get("total").getAsInt()).isZero();
     }
   }
 
