@@ -99,6 +99,17 @@ final class ServerProject implements AutoCloseable {
     ServerAnalysis.analyze(server, workspace, projectKey, "verify", "-Dsonar.scm.provider=git");
   }
 
+  void analyzeBranch(Path workspace, String branch, String source) throws IOException, InterruptedException {
+    prepareTopicBranch(workspace, branch, source);
+    ServerAnalysis.analyze(server, workspace, projectKey, "verify", "-Dsonar.scm.provider=git", "-Dsonar.branch.name=" + branch);
+  }
+
+  void analyzePullRequest(Path workspace, String branch, String pullRequest, String source) throws IOException, InterruptedException {
+    prepareTopicBranch(workspace, branch, source);
+    ServerAnalysis.analyze(server, workspace, projectKey, "verify", "-Dsonar.scm.provider=git",
+      "-Dsonar.pullrequest.key=" + pullRequest, "-Dsonar.pullrequest.branch=" + branch, "-Dsonar.pullrequest.base=" + MAIN_BRANCH);
+  }
+
   void post(String path, Map<String, String> fields) throws IOException, InterruptedException {
     int status = postForm(path, fields);
     if (status < 200 || status >= 300) {
@@ -148,9 +159,20 @@ final class ServerProject implements AutoCloseable {
     var add = new ArrayList<>(List.of("add", "--"));
     add.addAll(SAMPLE_FILES);
     git(workspace, add.toArray(String[]::new));
-    git(workspace, "-c", "user.name=MCP Server Fixture", "-c", "user.email=mcp-server-fixture@example.invalid",
-      "commit", "--quiet", "--no-gpg-sign", "-m", "Seed Server analysis fixture");
+    commit(workspace, "Seed Server analysis fixture");
     return git(workspace, "rev-parse", "HEAD");
+  }
+
+  private static void prepareTopicBranch(Path workspace, String branch, String source) throws IOException, InterruptedException {
+    git(workspace, "switch", "--quiet", "--create", branch, MAIN_BRANCH);
+    Files.writeString(workspace.resolve(FILE_PATH), source);
+    git(workspace, "add", "--", FILE_PATH);
+    commit(workspace, "Change Server analysis fixture on " + branch);
+  }
+
+  private static void commit(Path workspace, String message) throws IOException, InterruptedException {
+    git(workspace, "-c", "user.name=MCP Server Fixture", "-c", "user.email=mcp-server-fixture@example.invalid",
+      "commit", "--quiet", "--no-gpg-sign", "-m", message);
   }
 
   private static String git(Path workspace, String... arguments) throws IOException, InterruptedException {
