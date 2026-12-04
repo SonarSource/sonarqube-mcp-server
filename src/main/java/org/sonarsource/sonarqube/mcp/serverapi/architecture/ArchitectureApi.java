@@ -18,6 +18,7 @@ package org.sonarsource.sonarqube.mcp.serverapi.architecture;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonParser;
 import jakarta.annotation.Nullable;
 import java.math.BigDecimal;
 import java.net.HttpURLConnection;
@@ -525,6 +526,11 @@ public class ArchitectureApi {
 
   private static <T> T fromJson(HttpClient.Response toBeClosed, Class<T> type, Gson decoder) {
     try (var response = toBeClosed) {
+      if (type == CurrentArchitectures.class) {
+        var json = JsonParser.parseString(response.bodyAsString());
+        CurrentGraphShape.validate(json);
+        return decoder.fromJson(json, type);
+      }
       return Objects.requireNonNull(decoder.fromJson(response.bodyAsString(), type));
     } catch (RuntimeException invalid) {
       throw new IllegalStateException(INVALID_PUBLIC_RESPONSE + " " + API_RESPONSE_ERROR, invalid);
