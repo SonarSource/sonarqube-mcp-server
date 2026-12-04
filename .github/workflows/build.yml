@@ -141,9 +141,12 @@ jobs:
         env:
           SERVER_MAVEN_FIXTURE: ${{ matrix.server_maven_fixture }}
         run: |
-          mvn --batch-mode --no-transfer-progress -f "$SERVER_MAVEN_FIXTURE" \
+          fixture="$(mktemp -d "$RUNNER_TEMP/mcp-maven-fixture.XXXXXX")"
+          trap 'rm -rf "$fixture"' EXIT
+          cp -R "$(dirname "$SERVER_MAVEN_FIXTURE")/." "$fixture"
+          mvn --batch-mode --no-transfer-progress -f "$fixture/pom.xml" \
             -Dmaven.repo.local="$RUNNER_TEMP/mcp-server-maven" \
-            org.apache.maven.plugins:maven-dependency-plugin:3.10.0:go-offline >/dev/null 2>&1
+            org.apache.maven.plugins:maven-dependency-plugin:3.10.0:go-offline verify >/dev/null 2>&1
 
       - name: Download plugin from Artifactory
         env:
@@ -170,7 +173,7 @@ jobs:
       - name: Run SonarQube Server integration tests
         if: ${{ matrix.server_test_class }}
         env:
-          SQS_LICENSE_TOKEN: ${{ fromJSON(steps.vault_server.outputs.vault).SQS_LICENSE_TOKEN }}
+          SQS_LICENSE_TOKEN: ${{ fromJSON(steps.vault_server.outputs.vault || '{}').SQS_LICENSE_TOKEN }}
           SERVER_TEST_CLASS: ${{ matrix.server_test_class }}
           MCP_SERVER_IT_MAVEN_REPOSITORY: ${{ matrix.server_maven_fixture && format('{0}/mcp-server-maven', runner.temp) || '' }}
           DOWNLOADED_JAR_PATH: ${{ github.workspace }}/downloaded-plugin/sonarqube-mcp-server.jar
