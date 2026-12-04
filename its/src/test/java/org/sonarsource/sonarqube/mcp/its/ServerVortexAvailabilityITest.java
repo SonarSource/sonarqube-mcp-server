@@ -40,7 +40,7 @@ class ServerVortexAvailabilityITest {
       var status = call(client, SystemStatusTool.TOOL_NAME, Map.of());
       assertThat(status.get("version").getAsString()).isEqualTo("2025.1.0.102418");
 
-      assertThat(client.listTools().tools()).extracting(McpSchema.Tool::name).doesNotContain(
+      assertThat(client.listTools().tools()).extracting(McpSchema.Tool::name).isNotEmpty().doesNotContain(
         "get_guidelines", "run_advanced_code_analysis", "search_by_signature_patterns", "search_by_body_patterns", "get_source_code",
         "get_upstream_call_flow", "get_downstream_call_flow", "get_type_hierarchy", "get_references", "check_dependency",
         "get_architecture_constraints", "get_navigation_map");
