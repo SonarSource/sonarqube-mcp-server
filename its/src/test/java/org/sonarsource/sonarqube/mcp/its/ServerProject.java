@@ -96,10 +96,19 @@ final class ServerProject implements AutoCloseable {
   }
 
   void useIssueProfile() throws IOException, InterruptedException {
-    var name = "MCP fixture issue profile";
+    assignJavaProfile("MCP fixture issue profile", ISSUE_RULE);
+  }
+
+  void useEmptyJavaProfile() throws IOException, InterruptedException {
+    assignJavaProfile("MCP fixture empty profile", null);
+  }
+
+  private void assignJavaProfile(String name, @Nullable String ruleKey) throws IOException, InterruptedException {
     var profile = post("/api/qualityprofiles/create", Map.of("language", "java", "name", name));
-    var key = JsonParser.parseString(profile).getAsJsonObject().getAsJsonObject("profile").get("key").getAsString();
-    post("/api/qualityprofiles/activate_rule", Map.of("key", key, "rule", ISSUE_RULE));
+    if (ruleKey != null) {
+      var key = JsonParser.parseString(profile).getAsJsonObject().getAsJsonObject("profile").get("key").getAsString();
+      post("/api/qualityprofiles/activate_rule", Map.of("key", key, "rule", ruleKey));
+    }
     post("/api/qualityprofiles/add_project", Map.of("language", "java", "qualityProfile", name, "project", projectKey));
   }
 
