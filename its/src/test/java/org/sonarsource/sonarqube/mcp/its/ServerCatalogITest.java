@@ -111,7 +111,7 @@ class ServerCatalogITest {
 
   @Test
   void should_omit_cloud_only_tools_from_the_catalog() {
-    assertThat(client.listTools().tools()).extracting(McpSchema.Tool::name).doesNotContain(
+    assertThat(client.listTools().tools()).extracting(McpSchema.Tool::name).isNotEmpty().doesNotContain(
       "list_organizations",
       "list_enterprises",
       "start_agentic_readiness_assessment",
