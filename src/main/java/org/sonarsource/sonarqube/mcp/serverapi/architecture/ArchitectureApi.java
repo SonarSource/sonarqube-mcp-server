@@ -36,6 +36,7 @@ import org.sonarsource.sonarqube.mcp.serverapi.UrlBuilder;
 import org.sonarsource.sonarqube.mcp.serverapi.architecture.response.IntendedArchitecture;
 import org.sonarsource.sonarqube.mcp.serverapi.architecture.response.ProjectDirective;
 import org.sonarsource.sonarqube.mcp.serverapi.architecture.response.ProjectFinding;
+import org.sonarsource.sonarqube.mcp.serverapi.architecture.response.ProjectFinding.Finding;
 import org.sonarsource.sonarqube.mcp.serverapi.architecture.response.ProjectFindingDeserializer;
 import org.sonarsource.sonarqube.mcp.serverapi.architecture.response.StructureGraph;
 import org.sonarsource.sonarqube.mcp.serverapi.architecture.response.ProjectSummary;
@@ -67,6 +68,7 @@ public class ArchitectureApi {
   private static final String INVALID_FINDINGS_PAGE = "Invalid public findings page.";
   /** SonarQube Server has no organizations; its architecture endpoints expect this fixed id. */
   public static final String SERVER_ORGANIZATION_ID = "00000000-0000-4000-0000-000000000000";
+  public static final int MAX_FINDING_PAGE_SIZE = 50;
   public static final int MAX_PERSPECTIVES = 50;
   public static final List<String> LANGUAGES = List.of("java", "cs", "js", "ts", "py");
 
@@ -461,9 +463,15 @@ public class ArchitectureApi {
     if (page.findings().stream().anyMatch(finding -> !filters.matches(finding))) {
       throw unexpectedResponse("The public findings response does not match the requested filters.");
     }
-    var findings = page.findings().stream().filter(ProjectFinding::supported).toList();
+    var findings = new ArrayList<Finding<?>>();
+    for (var row : page.findings()) {
+      if (row instanceof Finding<?> finding) {
+        findings.add(finding);
+      }
+    }
     var skipped = page.findings().size() - findings.size();
-    return new FindingPage(findings, page.page(), skipped == 0 ? null : skipped);
+    var requestPath = helper.isSonarQubeCloud() ? path : (SERVER_API_PREFIX + path);
+    return new FindingPage(List.copyOf(findings), page.page(), skipped == 0 ? null : skipped, requestPath);
   }
 
   private record FindingPageResponse(List<ProjectFinding> findings, DirectivePageInfo page) {
@@ -474,8 +482,8 @@ public class ArchitectureApi {
   }
 
   public static void validateFindingPage(int pageIndex, int pageSize) {
-    if (pageIndex < 1 || pageSize < 0 || pageSize > 1000) {
-      throw new IllegalArgumentException("Page must be >= 1 and page size must be between 0 and 1000.");
+    if (pageIndex < 1 || pageSize < 0 || pageSize > MAX_FINDING_PAGE_SIZE) {
+      throw new IllegalArgumentException("Page must be >= 1 and page size must be between 0 and " + MAX_FINDING_PAGE_SIZE + ".");
     }
   }
 
@@ -492,7 +500,7 @@ public class ArchitectureApi {
     }
   }
 
-  public record FindingPage(List<ProjectFinding> findings, DirectivePageInfo page, @Nullable Integer skippedFindings) {
+  public record FindingPage(List<Finding<?>> findings, DirectivePageInfo page, @Nullable Integer skippedFindings, String requestPath) {
   }
 
   public record DirectivePageInfo(Integer pageIndex, Integer pageSize, Integer total) {
