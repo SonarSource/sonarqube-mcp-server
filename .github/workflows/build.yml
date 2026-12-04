@@ -93,6 +93,7 @@ jobs:
             server_maven_fixture: its/projects/mcp-staging-java/pom.xml
           - name: Staging Dependency Risks
             test_class: StagingDependencyRisksITest
+            server_test_class: ServerDependencyRisksITest
           - name: Staging Architecture
             test_class: StagingArchitectureITest
           - name: Staging Architecture Writes
