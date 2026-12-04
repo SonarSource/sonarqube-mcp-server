@@ -69,14 +69,17 @@ class LocalServerHotspotsITest {
         assertThat(details.getAsJsonObject("rule").get("key").getAsString()).isEqualTo(RULE);
         assertThat(details.get("canChangeStatus").getAsBoolean()).isTrue();
 
+        var reviewNote = "Reviewed the fixture for the integration test";
         var review = call(client, "change_security_hotspot_status", Map.of(
-          "hotspotKey", hotspotKey, "status", "REVIEWED", "resolution", "SAFE"));
+          "hotspotKey", hotspotKey, "status", "REVIEWED", "resolution", "SAFE", "comment", reviewNote));
         assertThat(review.get("success").getAsBoolean()).isTrue();
         assertThat(review.get("hotspotKey").getAsString()).isEqualTo(hotspotKey);
 
         var reviewed = call(client, "show_security_hotspot", Map.of("hotspotKey", hotspotKey));
         assertThat(reviewed.get("status").getAsString()).isEqualTo("REVIEWED");
         assertThat(reviewed.get("resolution").getAsString()).isEqualTo("SAFE");
+        assertThat(reviewed.getAsJsonArray("comments")).singleElement().satisfies(entry ->
+          assertThat(entry.getAsJsonObject().get("markdown").getAsString()).isEqualTo(reviewNote));
       }
     }
   }
