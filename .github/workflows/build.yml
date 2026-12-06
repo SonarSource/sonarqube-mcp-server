@@ -105,6 +105,9 @@ jobs:
             test_class: StagingVortexITest
           - name: Staging Architecture Findings
             test_class: StagingArchitectureFindingsITest
+            server_test_class: ServerArchitectureFindingsITest
+            server_versions: DEV
+            server_maven_fixture: its/projects/mcp-staging-java/pom.xml
           - name: Staging Vortex Navigation
             test_class: StagingVortexNavigationITest
           - name: Staging Vortex Dependency
