@@ -22,6 +22,7 @@ import com.sonar.orchestrator.Orchestrator;
 import com.sonar.orchestrator.config.Configuration;
 import com.sonar.orchestrator.container.Edition;
 import com.sonar.orchestrator.junit5.OrchestratorExtension;
+import com.sonar.orchestrator.locator.Location;
 import com.sonar.orchestrator.util.Version;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
@@ -75,7 +76,7 @@ final class LocalSonarQubeServer implements AutoCloseable {
     return start(workspace, Map.of());
   }
 
-  static LocalSonarQubeServer start(Path workspace, Map<String, String> properties) throws IOException, InterruptedException {
+  static LocalSonarQubeServer start(Path workspace, Map<String, String> properties, Location... plugins) throws IOException, InterruptedException {
     var selectedVersion = System.getProperty("sonarqube.it.serverVersion");
     var config = Configuration.builder()
       .setProperty("orchestrator.home", workspace)
@@ -100,6 +101,9 @@ final class LocalSonarQubeServer implements AutoCloseable {
       .setServerProperty("sonar.ce.javaAdditionalOpts", "-Djava.security.manager=allow")
       .setStartupLogWatcher(line -> line.contains("SonarQube is operational"));
     properties.forEach(builder::setServerProperty);
+    for (var plugin : plugins) {
+      builder.addPlugin(plugin);
+    }
     if (selectedVersion != null) {
       builder.setEdition(Edition.ENTERPRISE).activateLicense();
     }
