@@ -27,6 +27,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Properties;
@@ -56,9 +57,11 @@ final class SonarCloudStagingProject implements AutoCloseable {
   private final String token = McpServerTestContainers.getSonarCloudToken();
   private final HttpClient http = HttpClient.newBuilder().connectTimeout(REQUEST_TIMEOUT).build();
   private final String projectKey = "sonarqube-mcp-staging-it-" + UUID.randomUUID();
+  private final String revision;
   private boolean needsCleanup;
 
-  private SonarCloudStagingProject() {
+  private SonarCloudStagingProject(String revision) {
+    this.revision = revision;
   }
 
   static SonarCloudStagingProject createAnalyzed(Path workspace) throws IOException, InterruptedException {
@@ -68,7 +71,7 @@ final class SonarCloudStagingProject implements AutoCloseable {
       Files.copy(SAMPLE_PROJECT.resolve(file), destination);
     }
 
-    var project = new SonarCloudStagingProject();
+    var project = new SonarCloudStagingProject(commitFixture(workspace));
     try {
       project.provision();
       project.awaitAnalysis(project.scan(workspace));
@@ -91,6 +94,52 @@ final class SonarCloudStagingProject implements AutoCloseable {
     return projectKey + ":" + FILE_PATH;
   }
 
+  String revision() {
+    return revision;
+  }
+
+  private static String commitFixture(Path workspace) throws IOException, InterruptedException {
+    git(workspace, "init", "--quiet", "--initial-branch=" + MAIN_BRANCH, "--template=");
+    git(workspace, "add", "--", "pom.xml", FILE_PATH);
+    git(workspace, "-c", "user.name=MCP Staging Fixture", "-c", "user.email=mcp-staging-fixture@example.invalid",
+      "commit", "--quiet", "--no-gpg-sign", "-m", "Seed staging analysis fixture");
+    return git(workspace, "rev-parse", "HEAD");
+  }
+
+  private static String git(Path workspace, String... arguments) throws IOException, InterruptedException {
+    var command = new ArrayList<>(List.of("git"));
+    command.addAll(List.of(arguments));
+    var builder = new ProcessBuilder(command).directory(workspace.toFile()).redirectErrorStream(true);
+    // Inherited Git state could redirect these commands outside the disposable fixture.
+    var environment = builder.environment();
+    environment.keySet().removeIf(key -> key.startsWith("GIT_"));
+    environment.put("GIT_CONFIG_NOSYSTEM", "1");
+    environment.put("GIT_CONFIG_GLOBAL", workspace.resolve("git-config").toString());
+    // Git versions before 2.32 do not support GIT_CONFIG_GLOBAL.
+    environment.put("HOME", workspace.toString());
+    environment.put("XDG_CONFIG_HOME", workspace.resolve("xdg-config").toString());
+    var outputFile = Files.createTempFile("mcp-staging-git-", ".log");
+    try {
+      var process = builder.redirectOutput(outputFile.toFile()).start();
+      try {
+        if (!process.waitFor(30, TimeUnit.SECONDS)) {
+          throw new IllegalStateException("Git command timed out in staging fixture: " + arguments[0]);
+        }
+        var output = Files.readString(outputFile, StandardCharsets.UTF_8).strip();
+        if (process.exitValue() != 0) {
+          throw new IllegalStateException("Git command failed in staging fixture: " + output);
+        }
+        return output;
+      } finally {
+        if (process.isAlive()) {
+          process.destroyForcibly();
+        }
+      }
+    } finally {
+      Files.deleteIfExists(outputFile);
+    }
+  }
+
   private void provision() throws IOException, InterruptedException {
     // A timed-out creation can still have reached Staging. Clean up this run's exact key in that case.
     needsCleanup = true;
@@ -111,7 +160,7 @@ final class SonarCloudStagingProject implements AutoCloseable {
     var builder = new ProcessBuilder("mvn", "--batch-mode", "--no-transfer-progress", "compile", "sonar:sonar",
       "-Dsonar.scanner.sonarcloudUrl=" + SONAR_CLOUD_URL, "-Dsonar.scanner.apiBaseUrl=" + SONAR_CLOUD_API_URL,
       "-Dsonar.organization=" + SONAR_CLOUD_ORGANIZATION,
-      "-Dsonar.projectKey=" + projectKey, "-Dsonar.scm.disabled=true", "-Dsonar.branch.autoconfig.disabled=true",
+      "-Dsonar.projectKey=" + projectKey, "-Dsonar.scm.provider=git", "-Dsonar.branch.autoconfig.disabled=true",
       "-Dsonar.scanner.skipJreProvisioning=true", "-Dsonar.scanner.metadataFilePath=" + report)
       .directory(workspace.toFile()).redirectErrorStream(true).redirectOutput(scannerLog.toFile());
     var environment = builder.environment();
