@@ -72,6 +72,7 @@ jobs:
             server_test_class: ServerWebhooksITest
           - name: Staging Enterprise
             test_class: StagingEnterpriseITest
+            server_test_class: ServerPortfoliosITest
           - name: Staging Duplication
             test_class: StagingDuplicationITest
           - name: Staging File Coverage
