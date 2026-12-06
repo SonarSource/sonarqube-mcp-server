@@ -34,6 +34,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 final class SonarCloudStagingTestClient implements AutoCloseable {
 
   private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(45);
+  // Connected analysis waits up to 30s for analyzer initialization and 30s for the analysis, plus the profile fetch.
+  private static final Duration LOCAL_ANALYSIS_REQUEST_TIMEOUT = Duration.ofSeconds(90);
 
   private final McpSyncClient client;
 
@@ -42,6 +44,14 @@ final class SonarCloudStagingTestClient implements AutoCloseable {
   }
 
   static SonarCloudStagingTestClient start(Path storage, String toolsets, boolean readOnly) {
+    return start(storage, toolsets, readOnly, false);
+  }
+
+  static SonarCloudStagingTestClient startWithLocalAnalysis(Path storage) {
+    return start(storage, "analysis", true, true);
+  }
+
+  private static SonarCloudStagingTestClient start(Path storage, String toolsets, boolean readOnly, boolean forceLocalAnalysis) {
     var java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
     var parameters = ServerParameters.builder(java)
       .args("-jar", McpServerTestContainers.getJarPath())
@@ -59,9 +69,11 @@ final class SonarCloudStagingTestClient implements AutoCloseable {
         entry("SONARQUBE_READ_ONLY", Boolean.toString(readOnly)),
         entry("SONARQUBE_DEBUG_ENABLED", "false"),
         entry("TELEMETRY_DISABLED", "true")))
+      .addEnvVar("SONARQUBE_FORCE_LOCAL_ANALYSIS", Boolean.toString(forceLocalAnalysis))
       .build();
     var transport = new ManagedStdioClientTransport("SonarQube Cloud staging", parameters, McpJsonMappers.DEFAULT);
-    var client = McpClient.sync(transport).requestTimeout(REQUEST_TIMEOUT).initializationTimeout(REQUEST_TIMEOUT).build();
+    var requestTimeout = forceLocalAnalysis ? LOCAL_ANALYSIS_REQUEST_TIMEOUT : REQUEST_TIMEOUT;
+    var client = McpClient.sync(transport).requestTimeout(requestTimeout).initializationTimeout(REQUEST_TIMEOUT).build();
 
     try {
       client.initialize();
