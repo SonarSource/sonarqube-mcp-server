@@ -99,6 +99,7 @@ jobs:
             test_class: StagingArchitectureWritesITest
           - name: Staging Connected Analysis
             test_class: StagingConnectedAnalysisITest
+            server_test_class: ServerConnectedAnalysisITest
           - name: Staging Vortex
             test_class: StagingVortexITest
           - name: Staging Architecture Findings
