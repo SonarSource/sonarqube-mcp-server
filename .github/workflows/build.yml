@@ -64,6 +64,8 @@ jobs:
             test_class: StagingSourceITest
           - name: Staging Issue Triage
             test_class: StagingIssueTriageITest
+          - name: Staging Agentic Readiness
+            test_class: StagingAgenticReadinessITest
           - name: Staging Webhooks
             test_class: StagingWebhooksITest
           - name: Staging Enterprise
