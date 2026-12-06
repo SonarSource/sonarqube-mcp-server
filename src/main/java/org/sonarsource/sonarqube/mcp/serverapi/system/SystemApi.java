@@ -20,6 +20,7 @@ import com.google.gson.Gson;
 import jakarta.annotation.Nullable;
 import org.sonarsource.sonarqube.mcp.serverapi.ServerApiHelper;
 import org.sonarsource.sonarqube.mcp.serverapi.UrlBuilder;
+import org.sonarsource.sonarqube.mcp.serverapi.exception.UnauthorizedException;
 import org.sonarsource.sonarqube.mcp.serverapi.system.response.HealthResponse;
 import org.sonarsource.sonarqube.mcp.serverapi.system.response.InfoResponse;
 import org.sonarsource.sonarqube.mcp.serverapi.system.response.StatusResponse;
@@ -61,6 +62,10 @@ public class SystemApi {
   public String getPing() {
     try (var response = helper.getAnonymous(PING_PATH)) {
       return response.bodyAsString();
+    } catch (UnauthorizedException e) {
+      try (var response = helper.get(PING_PATH)) {
+        return response.bodyAsString();
+      }
     }
   }
 
