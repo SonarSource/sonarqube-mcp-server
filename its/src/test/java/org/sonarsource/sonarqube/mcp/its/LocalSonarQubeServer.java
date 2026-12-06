@@ -20,7 +20,9 @@ import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.sonar.orchestrator.Orchestrator;
 import com.sonar.orchestrator.config.Configuration;
+import com.sonar.orchestrator.container.Edition;
 import com.sonar.orchestrator.junit5.OrchestratorExtension;
+import com.sonar.orchestrator.util.Version;
 import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.ServerParameters;
@@ -48,8 +50,6 @@ import static org.awaitility.Awaitility.await;
 
 final class LocalSonarQubeServer implements AutoCloseable {
 
-  static final String VERSION = "25.1.0.102122";
-
   private static final String ADMIN_LOGIN = "admin";
   private static final String LOOPBACK = "127.0.0.1";
   private static final String DISABLED_TELEMETRY_URL = "http://" + LOOPBACK + ":1";
@@ -66,18 +66,21 @@ final class LocalSonarQubeServer implements AutoCloseable {
   }
 
   static LocalSonarQubeServer start(Path workspace) throws IOException, InterruptedException {
+    var selectedVersion = System.getProperty("sonarqube.it.serverVersion");
     var config = Configuration.builder()
       .setProperty("orchestrator.home", workspace)
       .setProperty("orchestrator.workspaceDir", workspace)
-      .setProperty("java.home", System.getProperty("java.home"))
-      .build();
-    var distribution = requireNonNull(System.getProperty("sonarqube.it.distribution"), "Missing SonarQube distribution path");
-    var orchestrator = OrchestratorExtension.builder(config)
-      .setZipFile(Path.of(distribution).toFile())
+      .setProperty("java.home", System.getProperty("java.home"));
+    if (selectedVersion != null) {
+      var configPath = requireNonNull(System.getProperty("sonarqube.it.orchestratorConfig"), "Missing Server Orchestrator configuration");
+      config.setProperty("orchestrator.configUrl", Path.of(configPath).toUri().toString());
+    }
+    var builder = OrchestratorExtension.builder(config.build())
       .keepBundledPlugins()
       .defaultForceAuthentication()
       .setServerProperty("sonar.web.host", LOOPBACK)
       .setServerProperty("sonar.search.host", LOOPBACK)
+      .setServerProperty("sonar.updatecenter.activate", "false")
       .setServerProperty("sonar.telemetry.enable", "false")
       .setServerProperty("sonar.telemetry.url", DISABLED_TELEMETRY_URL)
       .setServerProperty("sonar.telemetry.metrics.url", DISABLED_TELEMETRY_URL)
@@ -85,8 +88,17 @@ final class LocalSonarQubeServer implements AutoCloseable {
       .setServerProperty("sonar.es.bootstrap.checks.disable", "true")
       .setServerProperty("sonar.web.javaAdditionalOpts", "-Djava.security.manager=allow")
       .setServerProperty("sonar.ce.javaAdditionalOpts", "-Djava.security.manager=allow")
-      .setStartupLogWatcher(line -> line.contains("SonarQube is operational"))
-      .build();
+      .setStartupLogWatcher(line -> line.contains("SonarQube is operational"));
+    if (selectedVersion != null) {
+      builder.setEdition(Edition.ENTERPRISE).activateLicense();
+    }
+    if ("DEV".equals(selectedVersion)) {
+      builder.setSonarVersion(selectedVersion);
+    } else {
+      var distribution = requireNonNull(System.getProperty("sonarqube.it.distribution"), "Missing SonarQube distribution path");
+      builder.setZipFile(Path.of(distribution).toFile());
+    }
+    var orchestrator = builder.build();
 
     try {
       orchestrator.start();
@@ -109,6 +121,10 @@ final class LocalSonarQubeServer implements AutoCloseable {
 
   String token() {
     return token;
+  }
+
+  Version version() {
+    return orchestrator.getServer().version();
   }
 
   McpSyncClient newClient(Path storage, String toolsets, boolean readOnly) {
