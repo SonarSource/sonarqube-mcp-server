@@ -37,10 +37,10 @@ import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
 import static java.util.Objects.requireNonNull;
+import static org.awaitility.Awaitility.await;
 import static org.sonarsource.sonarqube.mcp.its.McpServerTestContainers.SONAR_CLOUD_API_URL;
 import static org.sonarsource.sonarqube.mcp.its.McpServerTestContainers.SONAR_CLOUD_ORGANIZATION;
 import static org.sonarsource.sonarqube.mcp.its.McpServerTestContainers.SONAR_CLOUD_URL;
-import static org.testcontainers.shaded.org.awaitility.Awaitility.await;
 
 final class SonarCloudStagingProject implements AutoCloseable {
 
