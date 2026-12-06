@@ -17,6 +17,7 @@
 package org.sonarsource.sonarqube.mcp.its;
 
 import com.google.gson.JsonParser;
+import jakarta.annotation.Nullable;
 import java.io.IOException;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -35,6 +36,7 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 
+import static java.util.Objects.requireNonNull;
 import static org.sonarsource.sonarqube.mcp.its.McpServerTestContainers.SONAR_CLOUD_API_URL;
 import static org.sonarsource.sonarqube.mcp.its.McpServerTestContainers.SONAR_CLOUD_ORGANIZATION;
 import static org.sonarsource.sonarqube.mcp.its.McpServerTestContainers.SONAR_CLOUD_URL;
@@ -57,24 +59,31 @@ final class SonarCloudStagingProject implements AutoCloseable {
   private final String token = McpServerTestContainers.getSonarCloudToken();
   private final HttpClient http = HttpClient.newBuilder().connectTimeout(REQUEST_TIMEOUT).build();
   private final String projectKey = "sonarqube-mcp-staging-it-" + UUID.randomUUID();
+  @Nullable
   private final String revision;
   private boolean needsCleanup;
 
-  private SonarCloudStagingProject(String revision) {
+  private SonarCloudStagingProject(@Nullable String revision) {
     this.revision = revision;
   }
 
-  static SonarCloudStagingProject createAnalyzed(Path workspace) throws IOException, InterruptedException {
-    for (var file : List.of("pom.xml", FILE_PATH)) {
-      var destination = workspace.resolve(file);
-      Files.createDirectories(destination.getParent());
-      Files.copy(SAMPLE_PROJECT.resolve(file), destination);
-    }
+  static SonarCloudStagingProject create() throws IOException, InterruptedException {
+    return createWithWorkspace(null);
+  }
 
-    var project = new SonarCloudStagingProject(commitFixture(workspace));
+  static SonarCloudStagingProject createAnalyzed(Path workspace) throws IOException, InterruptedException {
+    return createWithWorkspace(workspace);
+  }
+
+  private static SonarCloudStagingProject createWithWorkspace(@Nullable Path workspace) throws IOException, InterruptedException {
+    var project = new SonarCloudStagingProject(workspace == null ? null : prepareGitWorkspace(workspace));
     try {
       project.provision();
-      project.awaitAnalysis(project.scan(workspace));
+      if (workspace != null) {
+        var renameStatus = project.post(RENAME_MAIN_BRANCH, Map.of("project", project.projectKey, "name", MAIN_BRANCH));
+        project.requireSuccess(RENAME_MAIN_BRANCH, renameStatus);
+        project.awaitAnalysis(project.scan(workspace));
+      }
       return project;
     } catch (IOException | InterruptedException | RuntimeException | Error failure) {
       try {
@@ -95,10 +104,15 @@ final class SonarCloudStagingProject implements AutoCloseable {
   }
 
   String revision() {
-    return revision;
+    return requireNonNull(revision, "The staging project has no analyzed revision");
   }
 
-  private static String commitFixture(Path workspace) throws IOException, InterruptedException {
+  private static String prepareGitWorkspace(Path workspace) throws IOException, InterruptedException {
+    for (var file : List.of("pom.xml", FILE_PATH)) {
+      var destination = workspace.resolve(file);
+      Files.createDirectories(destination.getParent());
+      Files.copy(SAMPLE_PROJECT.resolve(file), destination);
+    }
     git(workspace, "init", "--quiet", "--initial-branch=" + MAIN_BRANCH, "--template=");
     git(workspace, "add", "--", "pom.xml", FILE_PATH);
     git(workspace, "-c", "user.name=MCP Staging Fixture", "-c", "user.email=mcp-staging-fixture@example.invalid",
@@ -150,8 +164,6 @@ final class SonarCloudStagingProject implements AutoCloseable {
       needsCleanup = false;
     }
     requireSuccess(PROJECTS_CREATE, status);
-    var renameStatus = post(RENAME_MAIN_BRANCH, Map.of("project", projectKey, "name", MAIN_BRANCH));
-    requireSuccess(RENAME_MAIN_BRANCH, renameStatus);
   }
 
   private String scan(Path workspace) throws IOException, InterruptedException {
@@ -226,6 +238,24 @@ final class SonarCloudStagingProject implements AutoCloseable {
     } finally {
       if (interrupted) {
         Thread.currentThread().interrupt();
+      }
+    }
+  }
+
+  void deleteWebhookNamed(String name) throws IOException, InterruptedException {
+    var path = "/api/webhooks/list?organization=" + encode(SONAR_CLOUD_ORGANIZATION) + "&project=" + encode(projectKey);
+    var response = http.send(request(path).GET().build(), HttpResponse.BodyHandlers.ofString());
+    requireSuccess(path, response.statusCode());
+    var webhooks = JsonParser.parseString(response.body()).getAsJsonObject().getAsJsonArray("webhooks");
+    for (var entry : webhooks) {
+      var webhook = entry.getAsJsonObject();
+      if (!name.equals(webhook.get("name").getAsString())) {
+        continue;
+      }
+      var deletePath = "/api/webhooks/delete";
+      var status = post(deletePath, Map.of("webhook", webhook.get("key").getAsString()));
+      if (status != 404) {
+        requireSuccess(deletePath, status);
       }
     }
   }
