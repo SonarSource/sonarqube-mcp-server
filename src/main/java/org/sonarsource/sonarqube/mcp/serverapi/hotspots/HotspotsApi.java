@@ -17,10 +17,15 @@
 package org.sonarsource.sonarqube.mcp.serverapi.hotspots;
 
 import com.google.gson.Gson;
-import java.util.List;
 import jakarta.annotation.Nullable;
+import java.net.HttpURLConnection;
+import java.util.List;
+import java.util.function.Supplier;
+import org.sonarsource.sonarqube.mcp.http.HttpClient;
 import org.sonarsource.sonarqube.mcp.serverapi.ServerApiHelper;
 import org.sonarsource.sonarqube.mcp.serverapi.UrlBuilder;
+import org.sonarsource.sonarqube.mcp.serverapi.exception.ClientErrorException;
+import org.sonarsource.sonarqube.mcp.serverapi.exception.NotFoundException;
 import org.sonarsource.sonarqube.mcp.serverapi.hotspots.response.SearchResponse;
 import org.sonarsource.sonarqube.mcp.serverapi.hotspots.response.ShowResponse;
 
@@ -54,7 +59,7 @@ public class HotspotsApi {
   ) {}
 
   public SearchResponse search(SearchParams params) {
-    try (var response = helper.get(buildSearchPath(params))) {
+    try (var response = execute(() -> helper.get(buildSearchPath(params)))) {
       var responseStr = response.bodyAsString();
       return new Gson().fromJson(responseStr, SearchResponse.class);
     }
@@ -64,7 +69,7 @@ public class HotspotsApi {
     var path = new UrlBuilder(SHOW_PATH)
       .addParam("hotspot", hotspotKey)
       .build();
-    try (var response = helper.get(path)) {
+    try (var response = execute(() -> helper.get(path))) {
       var responseStr = response.bodyAsString();
       return new Gson().fromJson(responseStr, ShowResponse.class);
     }
@@ -78,8 +83,21 @@ public class HotspotsApi {
     if (comment != null && !comment.isEmpty()) {
       body.append("&comment=").append(urlEncode(comment));
     }
-    try (var ignored = helper.post(CHANGE_STATUS_PATH, FORM_URL_ENCODED_CONTENT_TYPE, body.toString())) {
+    try (var ignored = execute(() -> helper.post(CHANGE_STATUS_PATH, FORM_URL_ENCODED_CONTENT_TYPE, body.toString()))) {
       // Response is closed automatically
+    }
+  }
+
+  private static HttpClient.Response execute(Supplier<HttpClient.Response> request) {
+    try {
+      return request.get();
+    } catch (NotFoundException e) {
+      throw new HotspotsNotAvailableException(e);
+    } catch (ClientErrorException e) {
+      if (e.status() == HttpURLConnection.HTTP_GONE) {
+        throw new HotspotsNotAvailableException(e);
+      }
+      throw e;
     }
   }
 

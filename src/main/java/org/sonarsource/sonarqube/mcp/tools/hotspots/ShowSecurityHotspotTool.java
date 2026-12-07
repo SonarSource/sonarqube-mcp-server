@@ -49,9 +49,12 @@ public class ShowSecurityHotspotTool extends Tool {
   @Override
   public Tool.Result execute(Tool.Arguments arguments) {
     var hotspotKey = arguments.getStringOrThrow(HOTSPOT_KEY_PROPERTY);
-    var response = serverApiProvider.get().hotspotsApi().show(hotspotKey);
-    var toolResponse = buildStructuredContent(response);
-    return Tool.Result.success(toolResponse);
+    var hotspotsApi = serverApiProvider.get().hotspotsApi();
+    return HotspotTools.execute(() -> {
+      var response = hotspotsApi.show(hotspotKey);
+      var toolResponse = buildStructuredContent(response);
+      return Tool.Result.success(toolResponse);
+    });
   }
 
   private static ShowSecurityHotspotToolResponse buildStructuredContent(ShowResponse response) {

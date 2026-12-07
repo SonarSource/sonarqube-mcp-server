@@ -85,9 +85,12 @@ public class SearchSecurityHotspotsTool extends Tool {
     }
 
     var searchParams = extractSearchParams(arguments, branchPullRequest);
-    var response = serverApiProvider.get().hotspotsApi().search(searchParams);
-    var toolResponse = buildStructuredContent(response);
-    return Tool.Result.success(toolResponse);
+    var hotspotsApi = serverApiProvider.get().hotspotsApi();
+    return HotspotTools.execute(() -> {
+      var response = hotspotsApi.search(searchParams);
+      var toolResponse = buildStructuredContent(response);
+      return Tool.Result.success(toolResponse);
+    });
   }
 
   @Nullable

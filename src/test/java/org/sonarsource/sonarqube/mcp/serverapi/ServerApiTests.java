@@ -197,7 +197,7 @@ class ServerApiTests {
   }
 
   @ParameterizedTest
-  @ValueSource(ints = {400, 405, 409, 412, 422, 429})
+  @ValueSource(ints = {400, 405, 409, 410, 412, 422, 429})
   void it_should_retain_definite_client_error_status(int status) {
     sonarqubeMock.stubFor(get("/test").willReturn(jsonResponse("{\"message\":\"Rejected\"}", status)));
     var failure = assertThrows(ClientErrorException.class, () -> serverApiHelper.get("/test"));

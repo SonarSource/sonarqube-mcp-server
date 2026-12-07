@@ -61,6 +61,16 @@ class ShowSecurityHotspotToolTests {
     }
 
     @SonarQubeMcpServerTest
+    void it_should_return_fallback_message_when_api_returns_not_found(SonarQubeMcpServerTestHarness harness) {
+      assertFallbackWhenApiIsUnavailable(harness, 404, Map.of("SONARQUBE_ORG", "org"));
+    }
+
+    @SonarQubeMcpServerTest
+    void it_should_return_fallback_message_when_api_returns_gone(SonarQubeMcpServerTestHarness harness) {
+      assertFallbackWhenApiIsUnavailable(harness, 410, Map.of("SONARQUBE_ORG", "org"));
+    }
+
+    @SonarQubeMcpServerTest
     void it_should_show_hotspot_details(SonarQubeMcpServerTestHarness harness) {
       var hotspotKey = "AXJMFm6ERa2AinNL_0fP";
       harness.getMockSonarQubeServer().stubFor(get(HotspotsApi.SHOW_PATH + "?hotspot=" + hotspotKey)
@@ -114,6 +124,28 @@ class ShowSecurityHotspotToolTests {
   class WithSonarQubeServer {
 
     @SonarQubeMcpServerTest
+    void it_should_return_fallback_message_when_api_returns_not_found(SonarQubeMcpServerTestHarness harness) {
+      assertFallbackWhenApiIsUnavailable(harness, 404, Map.of());
+    }
+
+    @SonarQubeMcpServerTest
+    void it_should_return_fallback_message_when_api_returns_gone(SonarQubeMcpServerTestHarness harness) {
+      assertFallbackWhenApiIsUnavailable(harness, 410, Map.of());
+    }
+
+    @SonarQubeMcpServerTest
+    void it_should_propagate_internal_server_error_unchanged(SonarQubeMcpServerTestHarness harness) {
+      harness.getMockSonarQubeServer().stubFor(get(HotspotsApi.SHOW_PATH + "?hotspot=AXJMFm6ERa2AinNL_0fP").willReturn(aResponse().withStatus(500)));
+      var mcpClient = harness.newClient();
+
+      var result = mcpClient.callTool(ShowSecurityHotspotTool.TOOL_NAME, Map.of(ShowSecurityHotspotTool.HOTSPOT_KEY_PROPERTY, "AXJMFm6ERa2AinNL_0fP"));
+
+      assertThat(result.isError()).isTrue();
+      assertThat(result.content()).singleElement().isInstanceOfSatisfying(McpSchema.TextContent.class,
+        content -> assertThat(content.text()).contains("An error occurred during the tool execution: SonarQube answered with Error 500"));
+    }
+
+    @SonarQubeMcpServerTest
     void it_should_show_hotspot_details(SonarQubeMcpServerTestHarness harness) {
       var hotspotKey = "AXJMFm6ERa2AinNL_0fP";
       harness.getMockSonarQubeServer().stubFor(get(HotspotsApi.SHOW_PATH + "?hotspot=" + hotspotKey)
@@ -161,6 +193,16 @@ class ShowSecurityHotspotToolTests {
       assertThat(harness.getMockSonarQubeServer().getReceivedRequests())
         .contains(new ReceivedRequest("Bearer token", ""));
     }
+  }
+
+  private static void assertFallbackWhenApiIsUnavailable(SonarQubeMcpServerTestHarness harness, int statusCode, Map<String, String> env) {
+    harness.getMockSonarQubeServer().stubFor(get(HotspotsApi.SHOW_PATH + "?hotspot=AXJMFm6ERa2AinNL_0fP").willReturn(aResponse().withStatus(statusCode)));
+    var mcpClient = harness.newClient(env);
+
+    var result = mcpClient.callTool(ShowSecurityHotspotTool.TOOL_NAME, Map.of(ShowSecurityHotspotTool.HOTSPOT_KEY_PROPERTY, "AXJMFm6ERa2AinNL_0fP"));
+
+    assertThat(result).isEqualTo(McpSchema.CallToolResult.builder().isError(true).addTextContent("Security Hotspots are no longer available on this server, use the issue tools").build());
+    assertThat(harness.getMockSonarQubeServer().countRequestsContaining(HotspotsApi.SHOW_PATH)).isEqualTo(1);
   }
 
   private static String generateHotspotDetails(String hotspotKey) {
