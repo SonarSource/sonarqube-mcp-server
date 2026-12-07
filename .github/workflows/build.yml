@@ -107,6 +107,8 @@ jobs:
             test_class: StagingPullRequestsITest
           - name: Staging Dependency Risks
             test_class: StagingDependencyRisksITest
+          - name: Staging Architecture
+            test_class: StagingArchitectureITest
           - name: ProxiedServer
             test_class: ProxiedServerITest
     steps:
