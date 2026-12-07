@@ -262,6 +262,8 @@ jobs:
             server_maven_fixture: its/projects/mcp-staging-java/pom.xml
           - name: Staging File Coverage
             test_class: StagingFileCoverageITest
+            server_test_class: ServerFileCoverageITest
+            server_maven_fixture: its/projects/mcp-staging-java/pom.xml
           - name: Staging Pull Requests
             test_class: StagingPullRequestsITest
           - name: Staging Dependency Risks
