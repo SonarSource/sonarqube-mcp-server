@@ -55,6 +55,11 @@ final class SonarCloudStagingProject implements AutoCloseable {
   private static final String PROJECTS_CREATE = "/api/projects/create";
   private static final String PROJECTS_DELETE = "/api/projects/delete";
   private static final String RENAME_MAIN_BRANCH = "/api/project_branches/rename";
+  private static final String QUALITY_GATES_CREATE = "/api/qualitygates/create";
+  private static final String QUALITY_GATES_SHOW = "/api/qualitygates/show";
+  private static final String QUALITY_GATES_CREATE_CONDITION = "/api/qualitygates/create_condition";
+  private static final String QUALITY_GATES_SELECT = "/api/qualitygates/select";
+  private static final String QUALITY_GATES_DESTROY = "/api/qualitygates/destroy";
   private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(30);
   private static final Duration SCANNER_TIMEOUT = Duration.ofMinutes(5);
   private static final Duration ANALYSIS_TIMEOUT = Duration.ofMinutes(3);
@@ -65,6 +70,7 @@ final class SonarCloudStagingProject implements AutoCloseable {
   @Nullable
   private final String revision;
   private boolean needsCleanup;
+  private boolean needsQualityGateCleanup;
 
   private SonarCloudStagingProject(@Nullable String revision) {
     this.revision = revision;
@@ -108,6 +114,16 @@ final class SonarCloudStagingProject implements AutoCloseable {
 
   String revision() {
     return requireNonNull(revision, "The staging project has no analyzed revision");
+  }
+
+  void limitNewLinesInQualityGate(int maximumNewLines) throws IOException, InterruptedException {
+    needsQualityGateCleanup = true;
+    requireSuccess(QUALITY_GATES_CREATE, post(QUALITY_GATES_CREATE, Map.of("organization", SONAR_CLOUD_ORGANIZATION, "name", projectKey)));
+    var gateId = requireNonNull(findQualityGateId(), "The staging quality gate was not created");
+    requireSuccess(QUALITY_GATES_CREATE_CONDITION, post(QUALITY_GATES_CREATE_CONDITION, Map.of(
+      "organization", SONAR_CLOUD_ORGANIZATION, "gateId", gateId, "metric", "new_lines", "op", "GT", "error", Integer.toString(maximumNewLines))));
+    requireSuccess(QUALITY_GATES_SELECT, post(QUALITY_GATES_SELECT, Map.of(
+      "organization", SONAR_CLOUD_ORGANIZATION, "gateId", gateId, "projectKey", projectKey)));
   }
 
   void analyzeBranch(Path workspace, String branch, String source) throws IOException, InterruptedException {
@@ -255,18 +271,53 @@ final class SonarCloudStagingProject implements AutoCloseable {
   public void close() throws IOException, InterruptedException {
     var interrupted = Thread.interrupted();
     try (http) {
-      if (needsCleanup) {
-        var status = post(PROJECTS_DELETE, Map.of("project", projectKey));
-        if (status != 404) {
-          requireSuccess(PROJECTS_DELETE, status);
+      try {
+        cleanupProject();
+      } catch (IOException | InterruptedException | RuntimeException | Error failure) {
+        try {
+          cleanupQualityGate();
+        } catch (IOException | InterruptedException | RuntimeException | Error cleanupFailure) {
+          failure.addSuppressed(cleanupFailure);
         }
-        needsCleanup = false;
+        throw failure;
       }
+      cleanupQualityGate();
     } finally {
       if (interrupted) {
         Thread.currentThread().interrupt();
       }
     }
+  }
+
+  private void cleanupProject() throws IOException, InterruptedException {
+    if (needsCleanup) {
+      var status = post(PROJECTS_DELETE, Map.of("project", projectKey));
+      if (status != 404) {
+        requireSuccess(PROJECTS_DELETE, status);
+      }
+      needsCleanup = false;
+    }
+  }
+
+  private void cleanupQualityGate() throws IOException, InterruptedException {
+    if (needsQualityGateCleanup) {
+      var gateId = findQualityGateId();
+      if (gateId != null) {
+        requireSuccess(QUALITY_GATES_DESTROY, post(QUALITY_GATES_DESTROY, Map.of("organization", SONAR_CLOUD_ORGANIZATION, "id", gateId)));
+      }
+      needsQualityGateCleanup = false;
+    }
+  }
+
+  @Nullable
+  private String findQualityGateId() throws IOException, InterruptedException {
+    var path = QUALITY_GATES_SHOW + "?organization=" + encode(SONAR_CLOUD_ORGANIZATION) + "&name=" + encode(projectKey);
+    var response = http.send(request(path).GET().build(), HttpResponse.BodyHandlers.ofString());
+    if (response.statusCode() == 404) {
+      return null;
+    }
+    requireSuccess(QUALITY_GATES_SHOW, response.statusCode());
+    return JsonParser.parseString(response.body()).getAsJsonObject().get("id").getAsString();
   }
 
   void deleteWebhookNamed(String name) throws IOException, InterruptedException {
