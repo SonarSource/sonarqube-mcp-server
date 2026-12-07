@@ -67,6 +67,10 @@ final class LocalSonarQubeServer implements AutoCloseable {
   }
 
   static LocalSonarQubeServer start(Path workspace) throws IOException, InterruptedException {
+    return start(workspace, Map.of());
+  }
+
+  static LocalSonarQubeServer start(Path workspace, Map<String, String> properties) throws IOException, InterruptedException {
     var selectedVersion = System.getProperty("sonarqube.it.serverVersion");
     var orchestratorHome = System.getProperty("sonarqube.it.orchestratorHome");
     var config = Configuration.builder()
@@ -91,6 +95,7 @@ final class LocalSonarQubeServer implements AutoCloseable {
       .setServerProperty("sonar.web.javaAdditionalOpts", "-Djava.security.manager=allow")
       .setServerProperty("sonar.ce.javaAdditionalOpts", "-Djava.security.manager=allow")
       .setStartupLogWatcher(line -> line.contains("SonarQube is operational"));
+    properties.forEach(builder::setServerProperty);
     if (selectedVersion != null) {
       builder.setEdition(Edition.ENTERPRISE).activateLicense();
     }
