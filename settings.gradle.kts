@@ -1,6 +1,6 @@
 pluginManagement {
     // This block is compiled earlier than the rest of the script, so keep it self-contained.
-    val artifactoryUrl = System.getenv("ARTIFACTORY_URL") ?: providers.gradleProperty("artifactoryUrl").orNull
+    val artifactoryUrl = System.getenv("ARTIFACTORY_RESOLVE_URL") ?: System.getenv("ARTIFACTORY_URL") ?: providers.gradleProperty("artifactoryUrl").orNull
     val artifactoryUsername = System.getenv("ARTIFACTORY_ACCESS_USERNAME") ?: providers.gradleProperty("artifactoryUsername").orNull
     val artifactoryPassword = System.getenv("ARTIFACTORY_ACCESS_TOKEN") ?: providers.gradleProperty("artifactoryPassword").orNull
     repositories {

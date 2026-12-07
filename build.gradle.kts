@@ -16,7 +16,8 @@ val mainClassName = "org.sonarsource.sonarqube.mcp.SonarQubeMcpServer"
 
 // The environment variables ARTIFACTORY_ACCESS_USERNAME and ARTIFACTORY_ACCESS_TOKEN are used on CI env
 // On local box, please add artifactoryUrl, artifactoryUsername and artifactoryPassword to ~/.gradle/gradle.properties
-val artifactoryUrl = System.getenv("ARTIFACTORY_URL")
+val artifactoryUrl = System.getenv("ARTIFACTORY_RESOLVE_URL")
+	?: System.getenv("ARTIFACTORY_URL")
 	?: (if (project.hasProperty("artifactoryUrl")) project.property("artifactoryUrl").toString() else "")
 val artifactoryUsername = System.getenv("ARTIFACTORY_ACCESS_USERNAME")
 	?: (if (project.hasProperty("artifactoryUsername")) project.property("artifactoryUsername").toString() else "")

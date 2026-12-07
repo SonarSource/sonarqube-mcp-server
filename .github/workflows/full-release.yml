@@ -25,7 +25,7 @@ on:
 jobs:
   check-draft-exists:
     name: Check draft release exists
-    runs-on: github-ubuntu-latest-s
+    runs-on: sonar-xs
     # contents: write is required — draft releases are only visible to tokens with write access.
     permissions:
       contents: write
@@ -88,7 +88,7 @@ jobs:
     needs: [release]
     # Dry-run safety: never open a bot PR against master during a sandbox test
     if: ${{ !inputs.dry-run && needs.release.result == 'success' }}
-    runs-on: github-ubuntu-latest-s
+    runs-on: sonar-xs
     permissions:
       contents: write
       pull-requests: write
@@ -128,7 +128,7 @@ jobs:
 
   publish-release-notes:
     name: Copy reviewed notes to published release
-    runs-on: github-ubuntu-latest-s
+    runs-on: sonar-xs
     needs: [check-draft-exists, release]
     if: ${{ !inputs.dry-run && needs.release.result == 'success' }}
     permissions:

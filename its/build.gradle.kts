@@ -17,7 +17,8 @@ java {
     }
 }
 
-val artifactoryUrl = System.getenv("ARTIFACTORY_URL").orEmpty()
+val artifactoryUrl = System.getenv("ARTIFACTORY_RESOLVE_URL").orEmpty()
+    .ifEmpty { System.getenv("ARTIFACTORY_URL").orEmpty() }
     .ifEmpty { project.findProperty("artifactoryUrl")?.toString().orEmpty() }
 val artifactoryUsername = System.getenv("ARTIFACTORY_ACCESS_USERNAME").orEmpty()
     .ifEmpty { project.findProperty("artifactoryUsername")?.toString().orEmpty() }
