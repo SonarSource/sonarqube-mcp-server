@@ -131,6 +131,9 @@ jobs:
           - name: Server System
             test_class: ServerSystemToolsITest
             local_server: true
+          - name: Server Hotspots
+            test_class: ServerHotspotsITest
+            local_server: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -157,11 +160,32 @@ jobs:
           artifactory-reader-role: private-reader
           develocity-injection: false
 
-      - name: Configure Maven for staging tests
-        if: ${{ startsWith(matrix.test_class, 'Staging') }}
+      - name: Restore Server Maven fixture cache
+        id: maven_fixture_cache
+        if: ${{ matrix.test_class == 'ServerHotspotsITest' }}
+        uses: SonarSource/gh-action_cache@10fff0296bfc17164fb1ed6473f7238df3430ebf # v1.7.5
+        with:
+          path: build/it-cache/maven-${{ hashFiles('its/src/test/resources/server-hotspot-fixture/pom.xml') }}
+          key: server-maven-fixture-${{ runner.os }}-${{ hashFiles('its/src/test/resources/server-hotspot-fixture/pom.xml') }}
+
+      - name: Configure Maven for integration tests
+        if: ${{ startsWith(matrix.test_class, 'Staging') || (matrix.test_class == 'ServerHotspotsITest' && steps.maven_fixture_cache.outputs.cache-hit != 'true') }}
         uses: SonarSource/ci-github-actions/config-maven@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
         with:
           artifactory-reader-role: private-reader
+
+      - name: Cache the Server analysis dependencies locally
+        if: ${{ matrix.test_class == 'ServerHotspotsITest' && steps.maven_fixture_cache.outputs.cache-hit != 'true' }}
+        env:
+          MAVEN_FIXTURE_REPO: ${{ format('{0}/build/it-cache/maven-{1}', github.workspace, hashFiles('its/src/test/resources/server-hotspot-fixture/pom.xml')) }}
+        run: |
+          if ! mvn --batch-mode --no-transfer-progress \
+            -f its/src/test/resources/server-hotspot-fixture/pom.xml \
+            -Dmaven.repo.local="$MAVEN_FIXTURE_REPO" \
+            org.apache.maven.plugins:maven-dependency-plugin:3.10.0:go-offline >/dev/null 2>&1; then
+            printf '%s\n' 'Could not prepare Maven dependencies for the Server integration tests.' >&2
+            exit 1
+          fi
 
       - name: Download built MCP server JAR
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
@@ -172,6 +196,7 @@ jobs:
       - name: Run Integration Tests
         env:
           TEST_CLASS: ${{ matrix.test_class }}
+          MCP_SERVER_IT_MAVEN_REPOSITORY: ${{ matrix.test_class == 'ServerHotspotsITest' && format('{0}/build/it-cache/maven-{1}', github.workspace, hashFiles('its/src/test/resources/server-hotspot-fixture/pom.xml')) || '' }}
           SONARCLOUD_IT_TOKEN: ${{ steps.vault_it_token.outputs.vault && fromJSON(steps.vault_it_token.outputs.vault).SONARCLOUD_IT_TOKEN || '' }}
           DOWNLOADED_JAR_PATH: ${{ github.workspace }}/downloaded-plugin/sonarqube-mcp-server.jar
         run: ./gradlew --console=plain --no-scan ":its:clean${IT_TASK^}" ":its:$IT_TASK" --tests "org.sonarsource.sonarqube.mcp.its.$TEST_CLASS"
