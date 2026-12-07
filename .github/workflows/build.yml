@@ -109,6 +109,8 @@ jobs:
             test_class: StagingDependencyRisksITest
           - name: Staging Architecture
             test_class: StagingArchitectureITest
+          - name: Staging Architecture Writes
+            test_class: StagingArchitectureWritesITest
           - name: ProxiedServer
             test_class: ProxiedServerITest
     steps:
