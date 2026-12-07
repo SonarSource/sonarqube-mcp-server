@@ -22,6 +22,8 @@ import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.ServerParameters;
 import io.modelcontextprotocol.spec.McpSchema;
+import java.io.File;
+import java.net.URISyntaxException;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.util.Map;
@@ -29,7 +31,9 @@ import org.sonarsource.sonarqube.mcp.client.ManagedStdioClientTransport;
 import org.sonarsource.sonarqube.mcp.transport.McpJsonMappers;
 
 import static java.util.Map.entry;
+import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.sonarsource.sonarqube.mcp.configuration.McpServerLaunchConfiguration.MCP_WORKSPACE_PATH_OVERRIDE_PROPERTY;
 
 final class SonarCloudStagingTestClient implements AutoCloseable {
 
@@ -44,17 +48,31 @@ final class SonarCloudStagingTestClient implements AutoCloseable {
   }
 
   static SonarCloudStagingTestClient start(Path storage, String toolsets, boolean readOnly) {
-    return start(storage, toolsets, readOnly, false);
+    return start(parameters(storage, toolsets, readOnly).args("-jar", McpServerTestContainers.getJarPath()).build());
   }
 
   static SonarCloudStagingTestClient startWithLocalAnalysis(Path storage) {
-    return start(storage, "analysis", true, true);
+    return start(parameters(storage, "analysis", true)
+      .args("-jar", McpServerTestContainers.getJarPath())
+      .addEnvVar("SONARQUBE_FORCE_LOCAL_ANALYSIS", "true")
+      .build(), LOCAL_ANALYSIS_REQUEST_TIMEOUT);
   }
 
-  private static SonarCloudStagingTestClient start(Path storage, String toolsets, boolean readOnly, boolean forceLocalAnalysis) {
+  static SonarCloudStagingTestClient startWithVortex(Path storage, Path workspace, String projectKey) throws URISyntaxException {
+    var binary = requireNonNull(SonarCloudStagingTestClient.class.getResource("/binaries/sonar-context-augmentation"));
+    var binaryDirectory = Path.of(binary.toURI()).getParent();
+    return start(parameters(storage, "vortex", true)
+      .args("-D" + MCP_WORKSPACE_PATH_OVERRIDE_PROPERTY + "=" + workspace, "-jar", McpServerTestContainers.getJarPath())
+      .addEnvVar("PATH", binaryDirectory + File.pathSeparator + System.getenv("PATH"))
+      .addEnvVar("SONARQUBE_PROJECT_KEY", projectKey)
+      .addEnvVar("SONAR_SQ_BRANCH", SonarCloudStagingProject.MAIN_BRANCH)
+      .addEnvVar("SONAR_WORKSPACE_DIR", workspace.toString())
+      .build());
+  }
+
+  private static ServerParameters.Builder parameters(Path storage, String toolsets, boolean readOnly) {
     var java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
-    var parameters = ServerParameters.builder(java)
-      .args("-jar", McpServerTestContainers.getJarPath())
+    return ServerParameters.builder(java)
       .env(Map.ofEntries(
         entry("STORAGE_PATH", storage.toString()),
         entry("SONARQUBE_TRANSPORT", "stdio"),
@@ -69,10 +87,15 @@ final class SonarCloudStagingTestClient implements AutoCloseable {
         entry("SONARQUBE_READ_ONLY", Boolean.toString(readOnly)),
         entry("SONARQUBE_DEBUG_ENABLED", "false"),
         entry("TELEMETRY_DISABLED", "true")))
-      .addEnvVar("SONARQUBE_FORCE_LOCAL_ANALYSIS", Boolean.toString(forceLocalAnalysis))
-      .build();
+      .addEnvVar("SONARQUBE_FORCE_LOCAL_ANALYSIS", "false");
+  }
+
+  private static SonarCloudStagingTestClient start(ServerParameters parameters) {
+    return start(parameters, REQUEST_TIMEOUT);
+  }
+
+  private static SonarCloudStagingTestClient start(ServerParameters parameters, Duration requestTimeout) {
     var transport = new ManagedStdioClientTransport("SonarQube Cloud staging", parameters, McpJsonMappers.DEFAULT);
-    var requestTimeout = forceLocalAnalysis ? LOCAL_ANALYSIS_REQUEST_TIMEOUT : REQUEST_TIMEOUT;
     var client = McpClient.sync(transport).requestTimeout(requestTimeout).initializationTimeout(REQUEST_TIMEOUT).build();
 
     try {
@@ -89,10 +112,14 @@ final class SonarCloudStagingTestClient implements AutoCloseable {
   }
 
   JsonObject call(String tool, Map<String, Object> arguments) {
+    return JsonParser.parseString(callText(tool, arguments)).getAsJsonObject();
+  }
+
+  String callText(String tool, Map<String, Object> arguments) {
     var result = client.callTool(new McpSchema.CallToolRequest(tool, arguments, null));
     assertThat(result.isError()).as("%s response: %s", tool, result.content()).isFalse();
     assertThat(result.content()).as("%s content", tool).singleElement().isInstanceOf(McpSchema.TextContent.class);
-    return JsonParser.parseString(((McpSchema.TextContent) result.content().getFirst()).text()).getAsJsonObject();
+    return ((McpSchema.TextContent) result.content().getFirst()).text();
   }
 
   @Override
