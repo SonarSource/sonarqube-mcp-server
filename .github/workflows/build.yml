@@ -215,6 +215,7 @@ jobs:
             test_class: HttpTransportITest
           - name: Staging Catalog
             test_class: StagingCatalogITest
+            server_test_class: ServerCatalogITest
           - name: Staging Project
             test_class: StagingProjectITest
           - name: Staging Source
