@@ -99,6 +99,8 @@ jobs:
             test_class: StagingWebhooksITest
           - name: Staging Enterprise
             test_class: StagingEnterpriseITest
+          - name: Staging Duplication
+            test_class: StagingDuplicationITest
           - name: ProxiedServer
             test_class: ProxiedServerITest
     steps:
