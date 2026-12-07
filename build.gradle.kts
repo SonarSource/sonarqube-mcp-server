@@ -142,6 +142,9 @@ dependencies {
 tasks {
 	test {
 		useJUnitPlatform()
+		if (providers.environmentVariable("GITHUB_ACTIONS").orNull == "true") {
+			maxParallelForks = 2
+		}
 		systemProperty("TELEMETRY_DISABLED", "true")
 		// Tests that opt in to telemetry must supply their own local collector.
 		systemProperty("sonarqube.mcp.analytics.endpoint", "http://127.0.0.1:1/mcp")
