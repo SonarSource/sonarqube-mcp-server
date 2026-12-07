@@ -246,6 +246,8 @@ jobs:
             server_maven_fixture: its/projects/mcp-staging-java/pom.xml
           - name: Staging Issue Triage
             test_class: StagingIssueTriageITest
+            server_test_class: ServerIssueTriageITest
+            server_maven_fixture: its/projects/mcp-staging-java/pom.xml
           - name: Staging Agentic Readiness
             test_class: StagingAgenticReadinessITest
           - name: Staging Webhooks
