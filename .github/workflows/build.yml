@@ -10,28 +10,40 @@ on:
   merge_group:
   workflow_dispatch:
 
-# Workflow-level concurrency
+# Let running staging tests finish and remove the resources they created.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.ref_name != github.event.repository.default_branch }}
 
 # Required permissions for Vault OIDC and repo operations
 permissions:
   id-token: write
   contents: write
+  actions: read
+
+env:
+  CACHE_BACKEND: s3
 
 jobs:
   build:
+    # The Build job and its dependent jobs use Vault credentials.
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: sonar-s
     name: Build
     outputs:
       PROJECT_VERSION: ${{ steps.build-step.outputs.project-version }}
+      BUILD_NUMBER: ${{ steps.build-step.outputs.BUILD_NUMBER }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - uses: SonarSource/mise-action-wrapper@65aa289d3f408f4999d13a52a14cde4f54b48442 # 2.0.0
         with:
           version: 2026.6.1
+
+      - name: Cache CAG binary
+        uses: SonarSource/gh-action_cache@10fff0296bfc17164fb1ed6473f7238df3430ebf # v1.7.5
+        with:
+          path: its/build/cag-binary
+          key: cag-binary-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle.properties') }}
 
       - id: build-step
         uses: SonarSource/ci-github-actions/build-gradle@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
@@ -41,13 +53,32 @@ jobs:
           artifactory-deployer-role: qa-deployer
           sonar-platform: sqc-eu
           secretless: 'false'
-          gradle-args: :cyclonedxBom jacocoTestReport
+          gradle-args: :cyclonedxBom jacocoTestReport :its:downloadCagBinary
           use-develocity: true
+          develocity-injection: false
+
+      - name: Stage MCP server JAR for integration tests
+        env:
+          PROJECT_VERSION: ${{ steps.build-step.outputs.project-version }}
+        run: |
+          set -euo pipefail
+          mkdir -p downloaded-plugin
+          cp "build/libs/sonarqube-mcp-server-${PROJECT_VERSION}.jar" downloaded-plugin/sonarqube-mcp-server.jar
+
+      - name: Upload MCP server JAR artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: mcp-server-jar
+          path: downloaded-plugin/sonarqube-mcp-server.jar
+          retention-days: 1
+          if-no-files-found: error
 
   integration:
     needs: [build]
     runs-on: sonar-m-docker
     name: IT - ${{ matrix.name }}
+    env:
+      BUILD_NUMBER: ${{ needs.build.outputs.BUILD_NUMBER }}
     strategy:
       fail-fast: false
       matrix:
@@ -56,6 +87,8 @@ jobs:
             test_class: StdioTransportITest
           - name: HTTP
             test_class: HttpTransportITest
+          - name: Staging Catalog
+            test_class: StagingCatalogITest
           - name: ProxiedServer
             test_class: ProxiedServerITest
     steps:
@@ -72,41 +105,40 @@ jobs:
           secrets: |
             development/team/sonarlint/kv/data/sonarcloud-it token | SONARCLOUD_IT_TOKEN;
 
+      - name: Restore CAG binary cache
+        uses: SonarSource/gh-action_cache@10fff0296bfc17164fb1ed6473f7238df3430ebf # v1.7.5
+        with:
+          path: its/build/cag-binary
+          key: cag-binary-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle.properties') }}
+
       - uses: SonarSource/ci-github-actions/config-gradle@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
         with:
           artifactory-reader-role: private-reader
+          develocity-injection: false
 
-      - name: Download plugin from Artifactory
-        env:
-          PROJECT_VERSION: ${{ needs.build.outputs.PROJECT_VERSION }}
-        run: |
-          set -euo pipefail
-          echo "Using project version: ${PROJECT_VERSION}"
-          DOWNLOAD_URL="${ARTIFACTORY_URL}/sonarsource-public-qa/org/sonarsource/sonarqube/mcp/server/sonarqube-mcp-server/${PROJECT_VERSION}/sonarqube-mcp-server-${PROJECT_VERSION}.jar"
-          
-          curl -fsSL -u "${ARTIFACTORY_ACCESS_USERNAME}:${ARTIFACTORY_ACCESS_TOKEN}" \
-            -o sonarqube-mcp-server.jar \
-            "${DOWNLOAD_URL}"
-          
-          mkdir -p ${GITHUB_WORKSPACE}/downloaded-plugin
-          mv sonarqube-mcp-server.jar ${GITHUB_WORKSPACE}/downloaded-plugin/
+      - name: Download built MCP server JAR
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: mcp-server-jar
+          path: ${{ github.workspace }}/downloaded-plugin
 
       - name: Run Integration Tests
         env:
+          TEST_CLASS: ${{ matrix.test_class }}
           SONARCLOUD_IT_TOKEN: ${{ steps.vault_it_token.outputs.vault && fromJSON(steps.vault_it_token.outputs.vault).SONARCLOUD_IT_TOKEN || '' }}
           DOWNLOADED_JAR_PATH: ${{ github.workspace }}/downloaded-plugin/sonarqube-mcp-server.jar
-        run: |
-          ./gradlew :its:cleanIntegrationTest :its:integrationTest --tests "org.sonarsource.sonarqube.mcp.its.${{ matrix.test_class }}" --info
+        run: ./gradlew --console=plain --no-scan :its:cleanIntegrationTest :its:integrationTest --tests "org.sonarsource.sonarqube.mcp.its.$TEST_CLASS"
 
       - name: Upload integration test reports
-        if: always()
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: integration-test-reports-${{ matrix.name }}
           path: |
-            its/build/test-results/integrationTest/
-            its/build/reports/tests/integrationTest/
-          if-no-files-found: error
+            its/build/test-results/
+            its/build/reports/tests/
+          retention-days: 7
+          if-no-files-found: warn
 
   promote:
     needs: [build, integration]

@@ -17,16 +17,27 @@ java {
     }
 }
 
-val artifactoryUrl = System.getenv("ARTIFACTORY_RESOLVE_URL").orEmpty()
-    .ifEmpty { System.getenv("ARTIFACTORY_URL").orEmpty() }
-    .ifEmpty { project.findProperty("artifactoryUrl")?.toString().orEmpty() }
-val artifactoryUsername = System.getenv("ARTIFACTORY_ACCESS_USERNAME").orEmpty()
-    .ifEmpty { project.findProperty("artifactoryUsername")?.toString().orEmpty() }
-val artifactoryPassword = System.getenv("ARTIFACTORY_ACCESS_TOKEN").orEmpty()
-    .ifEmpty { project.findProperty("artifactoryPassword")?.toString().orEmpty() }
+val artifactoryUrl = (System.getenv("ARTIFACTORY_RESOLVE_URL")?.takeIf { it.isNotBlank() }
+    ?: System.getenv("ARTIFACTORY_URL")?.takeIf { it.isNotBlank() }
+    ?: project.findProperty("artifactoryUrl")?.toString().orEmpty())
+    .removeSuffix("/")
+val artifactoryUsername = System.getenv("ARTIFACTORY_USERNAME")?.takeIf { it.isNotBlank() }
+    ?: System.getenv("ARTIFACTORY_ACCESS_USERNAME")?.takeIf { it.isNotBlank() }
+    ?: project.findProperty("artifactoryUsername")?.toString().orEmpty()
+val artifactoryPassword = System.getenv("ARTIFACTORY_ACCESS_TOKEN")?.takeIf { it.isNotBlank() }
+    ?: System.getenv("ARTIFACTORY_PASSWORD")?.takeIf { it.isNotBlank() }
+    ?: project.findProperty("artifactoryPassword")?.toString().orEmpty()
+val hasArtifactoryCredentials = artifactoryUrl.isNotBlank() && artifactoryUsername.isNotBlank() && artifactoryPassword.isNotBlank()
+
+if (System.getenv("CI") != null) {
+    require(hasArtifactoryCredentials) {
+        "CI builds must resolve dependencies through Repox (Artifactory). " +
+            "Set ARTIFACTORY_RESOLVE_URL or ARTIFACTORY_URL, ARTIFACTORY_USERNAME, and ARTIFACTORY_ACCESS_TOKEN."
+    }
+}
 
 if (gradle.startParameter.isWriteDependencyLocks) {
-    require(artifactoryUrl.isNotEmpty() && artifactoryUsername.isNotEmpty() && artifactoryPassword.isNotEmpty()) {
+    require(hasArtifactoryCredentials) {
         "Dependency locks must be written using Repox (Artifactory) credentials to ensure consistent resolution.\n" +
             "Set artifactoryUrl, artifactoryUsername, and artifactoryPassword in ~/.gradle/gradle.properties or via environment variables."
     }
@@ -37,7 +48,7 @@ dependencyLocking {
 }
 
 repositories {
-    if (artifactoryUrl.isNotEmpty() && artifactoryUsername.isNotEmpty() && artifactoryPassword.isNotEmpty()) {
+    if (hasArtifactoryCredentials) {
         maven("$artifactoryUrl/sonarsource") {
             credentials {
                 username = artifactoryUsername
@@ -93,10 +104,18 @@ val downloadCagBinary = tasks.register("downloadCagBinary") {
     inputs.property("arch", cagArch)
 
     doLast {
-        val targetDir = outputDir.get().asFile.apply {
-            deleteRecursively()
-            mkdirs()
+        val targetDir = outputDir.get().asFile
+        val expectedMarker = "$cagVersion-$cagArch"
+        val binary = File(targetDir, "sonar-context-augmentation")
+        val marker = File(targetDir, ".version")
+        if (binary.isFile && marker.isFile && marker.readText().trim() == expectedMarker) {
+            binary.setExecutable(true)
+            logger.lifecycle("Reusing cached CAG binary ($expectedMarker)")
+            return@doLast
         }
+
+        targetDir.deleteRecursively()
+        targetDir.mkdirs()
         val tarGz = layout.buildDirectory.file("tmp/sonar-context-augmentation.tar.gz").get().asFile
         tarGz.parentFile.mkdirs()
 
@@ -116,13 +135,15 @@ val downloadCagBinary = tasks.register("downloadCagBinary") {
         check(exitCode == 0) { "tar extraction failed with exit code $exitCode" }
         tarGz.delete()
 
-        File(targetDir, "sonar-context-augmentation").setExecutable(true)
+        binary.setExecutable(true)
+        marker.writeText(expectedMarker)
         logger.lifecycle("CAG binary extracted to: ${targetDir.absolutePath}")
     }
 }
 
 tasks.named<ProcessResources>("processTestResources") {
     from(downloadCagBinary) {
+        exclude(".version")
         into("binaries")
     }
 }
