@@ -30,7 +30,7 @@ import org.sonarsource.sonarqube.mcp.tools.sources.GetRawSourceTool;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
-import static org.testcontainers.shaded.org.awaitility.Awaitility.await;
+import static org.awaitility.Awaitility.await;
 
 class StagingPullRequestsITest {
 
