@@ -123,6 +123,8 @@ jobs:
             test_class: StagingVortexNavigationITest
           - name: Staging Vortex Dependency
             test_class: StagingVortexDependencyITest
+          - name: Staging Vortex Architecture
+            test_class: StagingVortexArchitectureITest
           - name: ProxiedServer
             test_class: ProxiedServerITest
     steps:
