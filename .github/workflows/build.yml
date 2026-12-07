@@ -266,6 +266,8 @@ jobs:
             server_maven_fixture: its/projects/mcp-staging-java/pom.xml
           - name: Staging Pull Requests
             test_class: StagingPullRequestsITest
+            server_test_class: ServerPullRequestsITest
+            server_maven_fixture: its/projects/mcp-staging-java/pom.xml
           - name: Staging Dependency Risks
             test_class: StagingDependencyRisksITest
           - name: Staging Architecture
