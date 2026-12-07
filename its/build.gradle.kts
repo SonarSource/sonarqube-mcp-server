@@ -217,6 +217,10 @@ tasks.register<Test>("serverIntegrationTest") {
         inputs.files(serverDistribution)
     }
     setEnvironment(System.getenv().filterKeys { it in setOf("PATH", "LANG", "LC_ALL", "SystemRoot", "WINDIR") })
+    if (System.getenv("CI") == null) {
+        val cleanupProperty = "junit.jupiter.tempdir.cleanup.mode.default"
+        providers.systemProperty(cleanupProperty).orNull?.let { systemProperty(cleanupProperty, it) }
+    }
     System.getenv("MCP_SERVER_IT_MAVEN_REPOSITORY")?.takeIf { it.isNotEmpty() }?.let {
         systemProperty("sonarqube.it.mavenRepository", it)
     }
