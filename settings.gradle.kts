@@ -1,11 +1,27 @@
 pluginManagement {
     // This block is compiled earlier than the rest of the script, so keep it self-contained.
-    val artifactoryUrl = System.getenv("ARTIFACTORY_RESOLVE_URL") ?: System.getenv("ARTIFACTORY_URL") ?: providers.gradleProperty("artifactoryUrl").orNull
-    val artifactoryUsername = System.getenv("ARTIFACTORY_ACCESS_USERNAME") ?: providers.gradleProperty("artifactoryUsername").orNull
-    val artifactoryPassword = System.getenv("ARTIFACTORY_ACCESS_TOKEN") ?: providers.gradleProperty("artifactoryPassword").orNull
+    // ARTIFACTORY_RESOLVE_URL is the CI Edge override. Local/off-VPN keeps ARTIFACTORY_URL
+    // or the artifactoryUrl Gradle property (SaaS).
+    val artifactoryUrl = (System.getenv("ARTIFACTORY_RESOLVE_URL")?.takeIf { it.isNotBlank() }
+        ?: System.getenv("ARTIFACTORY_URL")?.takeIf { it.isNotBlank() }
+        ?: providers.gradleProperty("artifactoryUrl").orNull?.takeIf { it.isNotBlank() })
+        ?.removeSuffix("/")
+    val artifactoryUsername = System.getenv("ARTIFACTORY_USERNAME")?.takeIf { it.isNotBlank() }
+        ?: System.getenv("ARTIFACTORY_ACCESS_USERNAME")?.takeIf { it.isNotBlank() }
+        ?: providers.gradleProperty("artifactoryUsername").orNull?.takeIf { it.isNotBlank() }
+    val artifactoryPassword = System.getenv("ARTIFACTORY_ACCESS_TOKEN")?.takeIf { it.isNotBlank() }
+        ?: System.getenv("ARTIFACTORY_PASSWORD")?.takeIf { it.isNotBlank() }
+        ?: providers.gradleProperty("artifactoryPassword").orNull?.takeIf { it.isNotBlank() }
+    val hasArtifactoryCredentials = artifactoryUrl != null && artifactoryUsername != null && artifactoryPassword != null
+    if (System.getenv("CI") != null) {
+        require(hasArtifactoryCredentials) {
+            "CI builds must resolve Gradle plugins through Repox (Artifactory). " +
+                "Set ARTIFACTORY_RESOLVE_URL or ARTIFACTORY_URL, ARTIFACTORY_USERNAME, and ARTIFACTORY_ACCESS_TOKEN."
+        }
+    }
     repositories {
         maven {
-            if (artifactoryUrl != null && artifactoryUsername != null && artifactoryPassword != null) {
+            if (hasArtifactoryCredentials) {
                 url = java.net.URI("$artifactoryUrl/plugins.gradle.org/")
                 credentials { username = artifactoryUsername; password = artifactoryPassword }
             } else {

@@ -14,19 +14,30 @@ group = "org.sonarsource.sonarqube.mcp.server"
 val pluginName = "sonarqube-mcp-server"
 val mainClassName = "org.sonarsource.sonarqube.mcp.SonarQubeMcpServer"
 
-// The environment variables ARTIFACTORY_ACCESS_USERNAME and ARTIFACTORY_ACCESS_TOKEN are used on CI env
+// CI sets ARTIFACTORY_RESOLVE_URL (Edge) or ARTIFACTORY_URL (SaaS) with ARTIFACTORY_USERNAME and ARTIFACTORY_ACCESS_TOKEN.
 // On local box, please add artifactoryUrl, artifactoryUsername and artifactoryPassword to ~/.gradle/gradle.properties
-val artifactoryUrl = System.getenv("ARTIFACTORY_RESOLVE_URL")
-	?: System.getenv("ARTIFACTORY_URL")
-	?: (if (project.hasProperty("artifactoryUrl")) project.property("artifactoryUrl").toString() else "")
-val artifactoryUsername = System.getenv("ARTIFACTORY_ACCESS_USERNAME")
+val artifactoryUrl = (System.getenv("ARTIFACTORY_RESOLVE_URL")?.takeIf { it.isNotBlank() }
+	?: System.getenv("ARTIFACTORY_URL")?.takeIf { it.isNotBlank() }
+	?: (if (project.hasProperty("artifactoryUrl")) project.property("artifactoryUrl").toString() else ""))
+	.removeSuffix("/")
+val artifactoryUsername = System.getenv("ARTIFACTORY_USERNAME")?.takeIf { it.isNotBlank() }
+	?: System.getenv("ARTIFACTORY_ACCESS_USERNAME")?.takeIf { it.isNotBlank() }
 	?: (if (project.hasProperty("artifactoryUsername")) project.property("artifactoryUsername").toString() else "")
-val artifactoryPassword = System.getenv("ARTIFACTORY_ACCESS_TOKEN")
+val artifactoryPassword = System.getenv("ARTIFACTORY_ACCESS_TOKEN")?.takeIf { it.isNotBlank() }
+	?: System.getenv("ARTIFACTORY_PASSWORD")?.takeIf { it.isNotBlank() }
 	?: (if (project.hasProperty("artifactoryPassword")) project.property("artifactoryPassword").toString() else "")
+val hasArtifactoryCredentials = artifactoryUrl.isNotBlank() && artifactoryUsername.isNotBlank() && artifactoryPassword.isNotBlank()
 
 java {
 	toolchain {
 		languageVersion = JavaLanguageVersion.of(21)
+	}
+}
+
+if (System.getenv("CI") != null) {
+	require(hasArtifactoryCredentials) {
+		"CI builds must resolve dependencies through Repox (Artifactory). " +
+			"Set ARTIFACTORY_RESOLVE_URL or ARTIFACTORY_URL, ARTIFACTORY_USERNAME, and ARTIFACTORY_ACCESS_TOKEN."
 	}
 }
 
@@ -35,7 +46,7 @@ java {
 //   ./gradlew :dependencies --write-locks
 //   ./gradlew :its:dependencies --write-locks
 if (gradle.startParameter.isWriteDependencyLocks) {
-	require(artifactoryUrl.isNotEmpty() && artifactoryUsername.isNotEmpty() && artifactoryPassword.isNotEmpty()) {
+	require(hasArtifactoryCredentials) {
 		"Dependency locks must be written using Repox (Artifactory) credentials to ensure consistent resolution.\n" +
 			"Set artifactoryUrl, artifactoryUsername, and artifactoryPassword in ~/.gradle/gradle.properties or via environment variables."
 	}
@@ -45,7 +56,7 @@ dependencyLocking {
 }
 
 repositories {
-	if (artifactoryUrl.isNotEmpty() && artifactoryUsername.isNotEmpty() && artifactoryPassword.isNotEmpty()) {
+	if (hasArtifactoryCredentials) {
 		maven("$artifactoryUrl/sonarsource") {
 			credentials {
 				username = artifactoryUsername
