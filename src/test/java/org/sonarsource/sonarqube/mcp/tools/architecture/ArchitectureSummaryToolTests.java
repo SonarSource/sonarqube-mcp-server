@@ -60,6 +60,7 @@ class ArchitectureSummaryToolTests {
     assertThat(result.isError()).isFalse();
     assertThat(JsonParser.parseString(textOf(result)).getAsJsonObject().get("projectKey").getAsString()).isEqualTo("my_project");
     assertThat(JsonParser.parseString(textOf(result)).getAsJsonObject().getAsJsonArray("summaries").get(0)).isEqualTo(JsonParser.parseString(SUMMARY));
+    assertThat(harness.getMockSonarQubeServer().hasReceivedInstalledPluginsRequest()).isFalse();
   }
 
   @Test

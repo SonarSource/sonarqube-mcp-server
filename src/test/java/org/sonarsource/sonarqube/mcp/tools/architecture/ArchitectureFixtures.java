@@ -33,7 +33,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
  */
 final class ArchitectureFixtures {
 
-  static final Map<String, String> CLOUD_ENV = Map.of("SONARQUBE_ORG", "org");
+  static final Map<String, String> CLOUD_ENV = Map.of("SONARQUBE_ORG", "org", "SONARQUBE_TOOLSETS", "architecture");
   /** Org uuid returned by the harness's organizations stub. */
   static final String CLOUD_ORGANIZATION_ID = "00000000-0000-0000-0000-000000000001";
   static final String MAIN_BRANCH_ID = "main-branch-id";
