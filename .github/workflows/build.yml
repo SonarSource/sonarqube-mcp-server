@@ -34,12 +34,13 @@ jobs:
           version: 2026.6.1
 
       - id: build-step
-        uses: SonarSource/ci-github-actions/build-gradle@62463382a24f2004ffa20adbe9985f6459e031e6 # 2.3.0
+        uses: SonarSource/ci-github-actions/build-gradle@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
         with:
           deploy-pull-request: true
           artifactory-reader-role: private-reader
           artifactory-deployer-role: qa-deployer
           sonar-platform: sqc-eu
+          secretless: 'false'
           gradle-args: :cyclonedxBom jacocoTestReport
           use-develocity: true
 
@@ -71,7 +72,7 @@ jobs:
           secrets: |
             development/team/sonarlint/kv/data/sonarcloud-it token | SONARCLOUD_IT_TOKEN;
 
-      - uses: SonarSource/ci-github-actions/config-gradle@62463382a24f2004ffa20adbe9985f6459e031e6 # 2.3.0
+      - uses: SonarSource/ci-github-actions/config-gradle@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
         with:
           artifactory-reader-role: private-reader
 
@@ -112,6 +113,6 @@ jobs:
     runs-on: github-ubuntu-latest-s  # Public repository runner
     name: Promote
     steps:
-      - uses: SonarSource/ci-github-actions/promote@62463382a24f2004ffa20adbe9985f6459e031e6 # 2.3.0
+      - uses: SonarSource/ci-github-actions/promote@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
         with:
           promote-pull-request: true
