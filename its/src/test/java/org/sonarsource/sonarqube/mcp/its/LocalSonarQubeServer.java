@@ -27,8 +27,10 @@ import io.modelcontextprotocol.client.McpClient;
 import io.modelcontextprotocol.client.McpSyncClient;
 import io.modelcontextprotocol.client.transport.ServerParameters;
 import io.modelcontextprotocol.spec.McpSchema;
+import java.io.File;
 import java.io.IOException;
 import java.net.URI;
+import java.net.URISyntaxException;
 import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -36,7 +38,9 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -47,6 +51,7 @@ import static java.util.Map.entry;
 import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.sonarsource.sonarqube.mcp.configuration.McpServerLaunchConfiguration.MCP_WORKSPACE_PATH_OVERRIDE_PROPERTY;
 
 final class LocalSonarQubeServer implements AutoCloseable {
 
@@ -137,17 +142,30 @@ final class LocalSonarQubeServer implements AutoCloseable {
   }
 
   McpSyncClient newClient(Path storage, String toolsets, boolean readOnly) {
-    return newClient(storage, toolsets, readOnly, false);
+    return newClient(storage, toolsets, readOnly, false, List.of(), Map.of());
   }
 
   McpSyncClient newClientWithLocalAnalysis(Path storage) {
-    return newClient(storage, "analysis", true, true);
+    return newClient(storage, "analysis", true, true, List.of(), Map.of());
   }
 
-  private McpSyncClient newClient(Path storage, String toolsets, boolean readOnly, boolean forceLocalAnalysis) {
+  McpSyncClient newClientWithVortexWorkspace(Path storage, Path workspace) throws URISyntaxException {
+    var binary = requireNonNull(LocalSonarQubeServer.class.getResource("/binaries/sonar-context-augmentation"));
+    var binaryDirectory = Path.of(binary.toURI()).getParent();
+    return newClient(storage, "vortex,cag,analysis,system", false, false,
+      List.of("-D" + MCP_WORKSPACE_PATH_OVERRIDE_PROPERTY + "=" + workspace), Map.of(
+        "PATH", binaryDirectory + File.pathSeparator + System.getenv("PATH"),
+        "SONAR_WORKSPACE_DIR", workspace.toString()));
+  }
+
+  private McpSyncClient newClient(Path storage, String toolsets, boolean readOnly, boolean forceLocalAnalysis,
+    List<String> jvmArguments, Map<String, String> environment) {
     var java = Path.of(System.getProperty("java.home"), "bin", "java").toString();
+    var args = new ArrayList<>(jvmArguments);
+    args.add("-jar");
+    args.add(McpServerTestContainers.getJarPath());
     var parameters = ServerParameters.builder(java)
-      .args("-jar", McpServerTestContainers.getJarPath())
+      .args(args)
       .env(Map.ofEntries(
         entry("STORAGE_PATH", storage.toString()),
         entry("SONARQUBE_TRANSPORT", "stdio"),
@@ -162,6 +180,7 @@ final class LocalSonarQubeServer implements AutoCloseable {
         entry("SONARQUBE_FORCE_LOCAL_ANALYSIS", Boolean.toString(forceLocalAnalysis)),
         entry("SONARQUBE_DEBUG_ENABLED", "false"),
         entry("TELEMETRY_DISABLED", "true")))
+      .env(environment)
       .build();
     var transport = new ManagedStdioClientTransport("Local SonarQube Server", parameters, McpJsonMappers.DEFAULT);
     transport.setStdErrorHandler(ignored -> {
