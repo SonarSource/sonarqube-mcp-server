@@ -281,6 +281,8 @@ jobs:
             server_test_class: ServerConnectedAnalysisITest
           - name: Staging Vortex
             test_class: StagingVortexITest
+            server_test_class: ServerVortexAvailabilityITest
+            server_versions: 2025.1.0.102418
           - name: Staging Architecture Findings
             test_class: StagingArchitectureFindingsITest
             server_test_class: ServerArchitectureFindingsITest
