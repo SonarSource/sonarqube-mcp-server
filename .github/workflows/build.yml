@@ -79,6 +79,7 @@ jobs:
     name: IT - ${{ matrix.name }}
     env:
       BUILD_NUMBER: ${{ needs.build.outputs.BUILD_NUMBER }}
+      IT_TASK: ${{ matrix.local_server && 'serverIntegrationTest' || 'integrationTest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -127,6 +128,9 @@ jobs:
             test_class: StagingVortexArchitectureITest
           - name: ProxiedServer
             test_class: ProxiedServerITest
+          - name: Server System
+            test_class: ServerSystemToolsITest
+            local_server: true
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -135,6 +139,7 @@ jobs:
           version: 2026.6.1
 
       - name: Vault (SonarCloud IT token)
+        if: ${{ !matrix.local_server }}
         id: vault_it_token
         uses: SonarSource/vault-action-wrapper@a7fa5fd4a4e4e0f2593f6137c0812cac196cf4ce # 3.7.0
         with:
@@ -169,7 +174,7 @@ jobs:
           TEST_CLASS: ${{ matrix.test_class }}
           SONARCLOUD_IT_TOKEN: ${{ steps.vault_it_token.outputs.vault && fromJSON(steps.vault_it_token.outputs.vault).SONARCLOUD_IT_TOKEN || '' }}
           DOWNLOADED_JAR_PATH: ${{ github.workspace }}/downloaded-plugin/sonarqube-mcp-server.jar
-        run: ./gradlew --console=plain --no-scan :its:cleanIntegrationTest :its:integrationTest --tests "org.sonarsource.sonarqube.mcp.its.$TEST_CLASS"
+        run: ./gradlew --console=plain --no-scan ":its:clean${IT_TASK^}" ":its:$IT_TASK" --tests "org.sonarsource.sonarqube.mcp.its.$TEST_CLASS"
 
       - name: Upload integration test reports
         if: ${{ !cancelled() }}
