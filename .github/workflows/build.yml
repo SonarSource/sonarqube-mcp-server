@@ -176,8 +176,15 @@ jobs:
           path: build/it-cache/maven-${{ hashFiles('its/src/test/resources/server-hotspot-fixture/pom.xml') }}
           key: server-maven-fixture-${{ runner.os }}-${{ hashFiles('its/src/test/resources/server-hotspot-fixture/pom.xml') }}
 
+      - name: Cache staging Java Maven fixture dependencies
+        id: staging_maven_cache
+        uses: SonarSource/gh-action_cache@10fff0296bfc17164fb1ed6473f7238df3430ebf # v1.7.5
+        with:
+          path: build/it-cache/maven-${{ hashFiles('its/projects/mcp-staging-java/pom.xml') }}
+          key: server-maven-fixture-${{ runner.os }}-${{ hashFiles('its/projects/mcp-staging-java/pom.xml') }}
+
       - name: Configure Maven for fixture caching
-        if: steps.hotspot_maven_cache.outputs.cache-hit != 'true'
+        if: steps.hotspot_maven_cache.outputs.cache-hit != 'true' || steps.staging_maven_cache.outputs.cache-hit != 'true'
         uses: SonarSource/ci-github-actions/config-maven@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
         env:
           BUILD_NUMBER: ${{ github.run_number }}
@@ -194,6 +201,19 @@ jobs:
           fixture="$(mktemp -d "$RUNNER_TEMP/mcp-maven-fixture.XXXXXX")"
           trap 'rm -rf "$fixture"' EXIT
           cp -R its/src/test/resources/server-hotspot-fixture/. "$fixture"
+          mvn --batch-mode --no-transfer-progress -f "$fixture/pom.xml" \
+            -Dmaven.repo.local="$MAVEN_FIXTURE_REPO" \
+            org.apache.maven.plugins:maven-dependency-plugin:3.10.0:go-offline verify >/dev/null 2>&1
+
+      - name: Warm staging Java Maven fixture cache
+        if: steps.staging_maven_cache.outputs.cache-hit != 'true'
+        env:
+          MAVEN_FIXTURE_REPO: ${{ format('{0}/build/it-cache/maven-{1}', github.workspace, hashFiles('its/projects/mcp-staging-java/pom.xml')) }}
+        run: |
+          set -euo pipefail
+          fixture="$(mktemp -d "$RUNNER_TEMP/mcp-maven-fixture.XXXXXX")"
+          trap 'rm -rf "$fixture"' EXIT
+          cp -R its/projects/mcp-staging-java/. "$fixture"
           mvn --batch-mode --no-transfer-progress -f "$fixture/pom.xml" \
             -Dmaven.repo.local="$MAVEN_FIXTURE_REPO" \
             org.apache.maven.plugins:maven-dependency-plugin:3.10.0:go-offline verify >/dev/null 2>&1
@@ -218,6 +238,8 @@ jobs:
             server_test_class: ServerCatalogITest
           - name: Staging Project
             test_class: StagingProjectITest
+            server_test_class: ServerProjectITest
+            server_maven_fixture: its/projects/mcp-staging-java/pom.xml
           - name: Staging Source
             test_class: StagingSourceITest
           - name: Staging Issue Triage
