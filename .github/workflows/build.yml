@@ -89,6 +89,8 @@ jobs:
             test_class: HttpTransportITest
           - name: Staging Catalog
             test_class: StagingCatalogITest
+          - name: Staging Project
+            test_class: StagingProjectITest
           - name: ProxiedServer
             test_class: ProxiedServerITest
     steps:
@@ -115,6 +117,12 @@ jobs:
         with:
           artifactory-reader-role: private-reader
           develocity-injection: false
+
+      - name: Configure Maven for staging tests
+        if: ${{ startsWith(matrix.test_class, 'Staging') }}
+        uses: SonarSource/ci-github-actions/config-maven@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
+        with:
+          artifactory-reader-role: private-reader
 
       - name: Download built MCP server JAR
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
