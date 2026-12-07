@@ -91,6 +91,8 @@ jobs:
             test_class: StagingCatalogITest
           - name: Staging Project
             test_class: StagingProjectITest
+          - name: Staging Source
+            test_class: StagingSourceITest
           - name: ProxiedServer
             test_class: ProxiedServerITest
     steps:
