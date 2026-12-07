@@ -73,13 +73,138 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  prepare-server-cache:
+    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: sonar-s
+    name: Prepare Server IT Caches
+    outputs:
+      dev_version: ${{ steps.dev_version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: SonarSource/mise-action-wrapper@65aa289d3f408f4999d13a52a14cde4f54b48442 # 2.0.0
+        with:
+          version: 2026.6.1
+
+      - name: Vault (Repox Edge reader token)
+        id: vault_repox
+        uses: SonarSource/vault-action-wrapper@a7fa5fd4a4e4e0f2593f6137c0812cac196cf4ce # 3.7.0
+        with:
+          secrets: |
+            development/artifactory-edge-prod/token/{REPO_OWNER_NAME_DASH}-private-reader access_token | ARTIFACTORY_ACCESS_TOKEN;
+
+      - name: Resolve latest SonarQube Server DEV version
+        id: dev_version
+        env:
+          ARTIFACTORY_ACCESS_TOKEN: ${{ fromJSON(steps.vault_repox.outputs.vault).ARTIFACTORY_ACCESS_TOKEN }}
+        run: |
+          set -euo pipefail
+          version=$(printf 'header = "Authorization: Bearer %s"\n' "$ARTIFACTORY_ACCESS_TOKEN" \
+            | curl --fail --silent --show-error --retry 3 --config - \
+              "https://repox.sonar.build/artifactory/api/search/versions?g=com.sonarsource.sonarqube&a=sonarqube-enterprise&remote=1&repos=sonarsource-builds&v=*" \
+            | jq -r '.results[].version' \
+            | grep -E '^[0-9]+(\.[0-9]+)+$' \
+            | sort -V \
+            | tail -n 1)
+          if [[ -z "$version" ]]; then
+            echo "Could not resolve latest SonarQube Enterprise DEV version from Repox Edge" >&2
+            exit 1
+          fi
+          echo "Resolved latest SonarQube Enterprise DEV version: $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Cache SonarQube Server 2025.1 distribution
+        id: sqs_2025_cache
+        uses: SonarSource/gh-action_cache@10fff0296bfc17164fb1ed6473f7238df3430ebf # v1.7.5
+        with:
+          backend: s3
+          import-github-cache: 'false'
+          path: build/it-cache/sqs-2025.1
+          key: sqs-enterprise-2025.1.0.102418
+
+      - name: Download SonarQube Server 2025.1 distribution
+        if: steps.sqs_2025_cache.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          min_version=2025.1.0.102418
+          archive="sonarqube-enterprise-$min_version.zip"
+          mkdir -p build/it-cache/sqs-2025.1
+          curl --fail --silent --show-error --location --retry 3 \
+            -o "build/it-cache/sqs-2025.1/$archive" \
+            "https://binaries.sonarsource.com/CommercialDistribution/sonarqube-enterprise/$archive"
+          echo "e597ce20e967158b7df5714a9139de53f301884a9072d1b71b69a362623626cd  build/it-cache/sqs-2025.1/$archive" | sha256sum -c -
+
+      - name: Cache SonarQube Server DEV distribution
+        id: sqs_dev_cache
+        uses: SonarSource/gh-action_cache@10fff0296bfc17164fb1ed6473f7238df3430ebf # v1.7.5
+        with:
+          backend: s3
+          import-github-cache: 'false'
+          path: build/it-cache/sqs-dev
+          key: sqs-enterprise-dev-${{ steps.dev_version.outputs.version }}
+
+      - name: Download SonarQube Server DEV distribution
+        if: steps.sqs_dev_cache.outputs.cache-hit != 'true'
+        env:
+          ARTIFACTORY_ACCESS_TOKEN: ${{ fromJSON(steps.vault_repox.outputs.vault).ARTIFACTORY_ACCESS_TOKEN }}
+          DEV_VERSION: ${{ steps.dev_version.outputs.version }}
+        run: |
+          set -euo pipefail
+          archive="sonarqube-enterprise-${DEV_VERSION}.zip"
+          mkdir -p build/it-cache/sqs-dev
+          downloaded=false
+          for repo in sonarsource sonarsource-qa; do
+            url="https://repox.sonar.build/artifactory/${repo}/com/sonarsource/sonarqube/sonarqube-enterprise/${DEV_VERSION}/${archive}"
+            if printf 'header = "Authorization: Bearer %s"\n' "$ARTIFACTORY_ACCESS_TOKEN" \
+              | curl --fail --silent --show-error --location --retry 3 --config - \
+                -o "build/it-cache/sqs-dev/${archive}" "$url"; then
+              downloaded=true
+              break
+            fi
+            rm -f "build/it-cache/sqs-dev/${archive}"
+          done
+          if [[ "$downloaded" != "true" ]]; then
+            echo "Failed to download ${archive} from Repox Edge" >&2
+            exit 1
+          fi
+          unzip -tq "build/it-cache/sqs-dev/${archive}" >/dev/null
+
+      - name: Cache hotspot Maven fixture dependencies
+        id: hotspot_maven_cache
+        uses: SonarSource/gh-action_cache@10fff0296bfc17164fb1ed6473f7238df3430ebf # v1.7.5
+        with:
+          path: build/it-cache/maven-${{ hashFiles('its/src/test/resources/server-hotspot-fixture/pom.xml') }}
+          key: server-maven-fixture-${{ runner.os }}-${{ hashFiles('its/src/test/resources/server-hotspot-fixture/pom.xml') }}
+
+      - name: Configure Maven for fixture caching
+        if: steps.hotspot_maven_cache.outputs.cache-hit != 'true'
+        uses: SonarSource/ci-github-actions/config-maven@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
+        env:
+          BUILD_NUMBER: ${{ github.run_number }}
+        with:
+          artifactory-reader-role: private-reader
+          disable-caching: 'true'
+
+      - name: Warm hotspot Maven fixture cache
+        if: steps.hotspot_maven_cache.outputs.cache-hit != 'true'
+        env:
+          MAVEN_FIXTURE_REPO: ${{ format('{0}/build/it-cache/maven-{1}', github.workspace, hashFiles('its/src/test/resources/server-hotspot-fixture/pom.xml')) }}
+        run: |
+          set -euo pipefail
+          fixture="$(mktemp -d "$RUNNER_TEMP/mcp-maven-fixture.XXXXXX")"
+          trap 'rm -rf "$fixture"' EXIT
+          cp -R its/src/test/resources/server-hotspot-fixture/. "$fixture"
+          mvn --batch-mode --no-transfer-progress -f "$fixture/pom.xml" \
+            -Dmaven.repo.local="$MAVEN_FIXTURE_REPO" \
+            org.apache.maven.plugins:maven-dependency-plugin:3.10.0:go-offline verify >/dev/null 2>&1
+
   integration:
-    needs: [build]
+    needs: [build, prepare-server-cache]
+    if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: sonar-m-docker
     name: IT - ${{ matrix.name }}
     env:
       BUILD_NUMBER: ${{ needs.build.outputs.BUILD_NUMBER }}
-      IT_TASK: ${{ matrix.local_server && 'serverIntegrationTest' || 'integrationTest' }}
     strategy:
       fail-fast: false
       matrix:
@@ -129,11 +254,10 @@ jobs:
           - name: ProxiedServer
             test_class: ProxiedServerITest
           - name: Server System
-            test_class: ServerSystemToolsITest
-            local_server: true
+            server_test_class: ServerSystemToolsITest
           - name: Server Hotspots
-            test_class: ServerHotspotsITest
-            local_server: true
+            server_test_class: ServerHotspotsITest
+            server_maven_fixture: its/src/test/resources/server-hotspot-fixture/pom.xml
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -142,12 +266,20 @@ jobs:
           version: 2026.6.1
 
       - name: Vault (SonarCloud IT token)
-        if: ${{ !matrix.local_server }}
+        if: ${{ matrix.test_class }}
         id: vault_it_token
         uses: SonarSource/vault-action-wrapper@a7fa5fd4a4e4e0f2593f6137c0812cac196cf4ce # 3.7.0
         with:
           secrets: |
             development/team/sonarlint/kv/data/sonarcloud-it token | SONARCLOUD_IT_TOKEN;
+
+      - name: Vault (SonarQube Server test license)
+        if: ${{ matrix.server_test_class }}
+        id: vault_server
+        uses: SonarSource/vault-action-wrapper@a7fa5fd4a4e4e0f2593f6137c0812cac196cf4ce # 3.7.0
+        with:
+          secrets: |
+            development/github/token/licenses-ro token | SQS_LICENSE_TOKEN;
 
       - name: Restore CAG binary cache
         uses: SonarSource/gh-action_cache@10fff0296bfc17164fb1ed6473f7238df3430ebf # v1.7.5
@@ -162,44 +294,119 @@ jobs:
 
       - name: Restore Server Maven fixture cache
         id: maven_fixture_cache
-        if: ${{ matrix.test_class == 'ServerHotspotsITest' }}
+        if: ${{ matrix.server_maven_fixture }}
         uses: SonarSource/gh-action_cache@10fff0296bfc17164fb1ed6473f7238df3430ebf # v1.7.5
         with:
-          path: build/it-cache/maven-${{ hashFiles('its/src/test/resources/server-hotspot-fixture/pom.xml') }}
-          key: server-maven-fixture-${{ runner.os }}-${{ hashFiles('its/src/test/resources/server-hotspot-fixture/pom.xml') }}
+          path: build/it-cache/maven-${{ hashFiles(matrix.server_maven_fixture) }}
+          key: server-maven-fixture-${{ runner.os }}-${{ hashFiles(matrix.server_maven_fixture) }}
 
       - name: Configure Maven for integration tests
-        if: ${{ startsWith(matrix.test_class, 'Staging') || (matrix.test_class == 'ServerHotspotsITest' && steps.maven_fixture_cache.outputs.cache-hit != 'true') }}
+        if: ${{ startsWith(matrix.test_class, 'Staging') || (matrix.server_maven_fixture && steps.maven_fixture_cache.outputs.cache-hit != 'true') }}
         uses: SonarSource/ci-github-actions/config-maven@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
         with:
           artifactory-reader-role: private-reader
 
       - name: Cache the Server analysis dependencies locally
-        if: ${{ matrix.test_class == 'ServerHotspotsITest' && steps.maven_fixture_cache.outputs.cache-hit != 'true' }}
+        if: ${{ matrix.server_maven_fixture && steps.maven_fixture_cache.outputs.cache-hit != 'true' }}
         env:
-          MAVEN_FIXTURE_REPO: ${{ format('{0}/build/it-cache/maven-{1}', github.workspace, hashFiles('its/src/test/resources/server-hotspot-fixture/pom.xml')) }}
+          SERVER_MAVEN_FIXTURE: ${{ matrix.server_maven_fixture }}
+          MAVEN_FIXTURE_REPO: ${{ format('{0}/build/it-cache/maven-{1}', github.workspace, hashFiles(matrix.server_maven_fixture)) }}
         run: |
-          if ! mvn --batch-mode --no-transfer-progress \
-            -f its/src/test/resources/server-hotspot-fixture/pom.xml \
+          fixture="$(mktemp -d "$RUNNER_TEMP/mcp-maven-fixture.XXXXXX")"
+          trap 'rm -rf "$fixture"' EXIT
+          cp -R "$(dirname "$SERVER_MAVEN_FIXTURE")/." "$fixture"
+          mvn --batch-mode --no-transfer-progress -f "$fixture/pom.xml" \
             -Dmaven.repo.local="$MAVEN_FIXTURE_REPO" \
-            org.apache.maven.plugins:maven-dependency-plugin:3.10.0:go-offline >/dev/null 2>&1; then
-            printf '%s\n' 'Could not prepare Maven dependencies for the Server integration tests.' >&2
-            exit 1
-          fi
+            org.apache.maven.plugins:maven-dependency-plugin:3.10.0:go-offline verify >/dev/null 2>&1
+
+      - name: Restore SonarQube Server 2025.1 distribution
+        if: ${{ matrix.server_test_class && contains(matrix.server_versions || '2025.1.0.102418 DEV', '2025.1.0.102418') }}
+        uses: SonarSource/gh-action_cache@10fff0296bfc17164fb1ed6473f7238df3430ebf # v1.7.5
+        with:
+          backend: s3
+          import-github-cache: 'false'
+          path: build/it-cache/sqs-2025.1
+          key: sqs-enterprise-2025.1.0.102418
+
+      - name: Restore SonarQube Server DEV distribution
+        if: ${{ matrix.server_test_class && contains(matrix.server_versions || '2025.1.0.102418 DEV', 'DEV') && needs.prepare-server-cache.outputs.dev_version != '' }}
+        uses: SonarSource/gh-action_cache@10fff0296bfc17164fb1ed6473f7238df3430ebf # v1.7.5
+        with:
+          backend: s3
+          import-github-cache: 'false'
+          path: build/it-cache/sqs-dev
+          key: sqs-enterprise-dev-${{ needs.prepare-server-cache.outputs.dev_version }}
 
       - name: Download built MCP server JAR
+        id: download_jar
         uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:
           name: mcp-server-jar
           path: ${{ github.workspace }}/downloaded-plugin
 
       - name: Run Integration Tests
+        if: ${{ matrix.test_class }}
         env:
           TEST_CLASS: ${{ matrix.test_class }}
-          MCP_SERVER_IT_MAVEN_REPOSITORY: ${{ matrix.test_class == 'ServerHotspotsITest' && format('{0}/build/it-cache/maven-{1}', github.workspace, hashFiles('its/src/test/resources/server-hotspot-fixture/pom.xml')) || '' }}
           SONARCLOUD_IT_TOKEN: ${{ steps.vault_it_token.outputs.vault && fromJSON(steps.vault_it_token.outputs.vault).SONARCLOUD_IT_TOKEN || '' }}
           DOWNLOADED_JAR_PATH: ${{ github.workspace }}/downloaded-plugin/sonarqube-mcp-server.jar
-        run: ./gradlew --console=plain --no-scan ":its:clean${IT_TASK^}" ":its:$IT_TASK" --tests "org.sonarsource.sonarqube.mcp.its.$TEST_CLASS"
+        run: ./gradlew --console=plain --no-scan :its:cleanIntegrationTest :its:integrationTest --tests "org.sonarsource.sonarqube.mcp.its.$TEST_CLASS"
+
+      - name: Run SonarQube Server integration tests
+        if: ${{ !cancelled() && matrix.server_test_class && steps.download_jar.outcome == 'success' }}
+        env:
+          SQS_LICENSE_TOKEN: ${{ fromJSON(steps.vault_server.outputs.vault || '{}').SQS_LICENSE_TOKEN }}
+          SERVER_TEST_CLASS: ${{ matrix.server_test_class }}
+          SERVER_VERSIONS: ${{ matrix.server_versions || '2025.1.0.102418 DEV' }}
+          SQS_DEV_VERSION: ${{ needs.prepare-server-cache.outputs.dev_version }}
+          MCP_SERVER_IT_MAVEN_REPOSITORY: ${{ matrix.server_maven_fixture && format('{0}/build/it-cache/maven-{1}', github.workspace, hashFiles(matrix.server_maven_fixture)) || '' }}
+          DOWNLOADED_JAR_PATH: ${{ github.workspace }}/downloaded-plugin/sonarqube-mcp-server.jar
+        run: |
+          set -euo pipefail
+          umask 077
+          qa_dir="$(mktemp -d "$RUNNER_TEMP/mcp-server.XXXXXX")"
+          min_version=2025.1.0.102418
+          archive="sonarqube-enterprise-$min_version.zip"
+          export MCP_SERVER_IT_ORCHESTRATOR_CONFIG="$qa_dir/orchestrator.properties"
+          export MCP_SERVER_IT_DISTRIBUTION="$GITHUB_WORKSPACE/build/it-cache/sqs-2025.1/$archive"
+          export ORCHESTRATOR_HOME="$qa_dir/orchestrator-home"
+          mkdir -p "$ORCHESTRATOR_HOME"
+          trap 'rm -rf "$qa_dir"' EXIT
+          printf '%s\n' \
+            "github.token=$SQS_LICENSE_TOKEN" \
+            "orchestrator.artifactory.url=${ARTIFACTORY_RESOLVE_URL:-$ARTIFACTORY_URL}" \
+            "orchestrator.artifactory.accessToken=$ARTIFACTORY_ACCESS_TOKEN" > "$MCP_SERVER_IT_ORCHESTRATOR_CONFIG"
+          unset SQS_LICENSE_TOKEN
+          read -r -a versions <<< "$SERVER_VERSIONS"
+          if [[ " ${versions[*]} " == *" $min_version "* && ! -f "$MCP_SERVER_IT_DISTRIBUTION" ]]; then
+            mkdir -p "$(dirname "$MCP_SERVER_IT_DISTRIBUTION")"
+            curl --fail --silent --show-error --location --retry 3 \
+              -o "$MCP_SERVER_IT_DISTRIBUTION" "https://binaries.sonarsource.com/CommercialDistribution/sonarqube-enterprise/$archive"
+          fi
+          if [[ " ${versions[*]} " == *" DEV "* && -n "$SQS_DEV_VERSION" ]]; then
+            dev_zip="$GITHUB_WORKSPACE/build/it-cache/sqs-dev/sonarqube-enterprise-${SQS_DEV_VERSION}.zip"
+            if [[ -f "$dev_zip" ]]; then
+              export MCP_SERVER_IT_DEV_DISTRIBUTION="$dev_zip"
+            fi
+          fi
+          status=0
+          for version in "${versions[@]}"; do
+            version_status=0
+            ./gradlew --console=plain --no-scan :its:cleanServerIntegrationTest :its:serverIntegrationTest "-PserverItVersion=$version" \
+              --tests "org.sonarsource.sonarqube.mcp.its.$SERVER_TEST_CLASS" || version_status=$?
+            results_dir="its/build/test-results/serverIntegrationTest-$version"
+            reports_dir="its/build/reports/tests/serverIntegrationTest-$version"
+            rm -rf "$results_dir" "$reports_dir"
+            if [[ -d its/build/test-results/serverIntegrationTest ]]; then
+              mv its/build/test-results/serverIntegrationTest "$results_dir"
+            fi
+            if [[ -d its/build/reports/tests/serverIntegrationTest ]]; then
+              mv its/build/reports/tests/serverIntegrationTest "$reports_dir"
+            fi
+            printf 'SonarQube Server %s exited with %s\n' "$version" "$version_status"
+            status=$((status || version_status))
+          done
+          exit "$status"
 
       - name: Upload integration test reports
         if: ${{ !cancelled() }}
