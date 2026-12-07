@@ -6,7 +6,7 @@ on:
 
 jobs:
   cleanup:
-    runs-on: github-ubuntu-latest-s
+    runs-on: sonar-xs
     permissions:
       actions: write
     steps:

@@ -46,7 +46,7 @@ jobs:
 
   integration:
     needs: [build]
-    runs-on: github-ubuntu-latest-m
+    runs-on: sonar-m-docker
     name: IT - ${{ matrix.name }}
     strategy:
       fail-fast: false
@@ -110,7 +110,7 @@ jobs:
 
   promote:
     needs: [build, integration]
-    runs-on: github-ubuntu-latest-s  # Public repository runner
+    runs-on: sonar-xs
     name: Promote
     steps:
       - uses: SonarSource/ci-github-actions/promote@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
