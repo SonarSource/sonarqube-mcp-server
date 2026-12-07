@@ -16,6 +16,7 @@
  */
 package org.sonarsource.sonarqube.mcp.tools.hotspots;
 
+import com.google.gson.JsonParser;
 import io.modelcontextprotocol.spec.McpSchema;
 import com.github.tomakehurst.wiremock.http.Body;
 import java.nio.charset.StandardCharsets;
@@ -150,6 +151,43 @@ class ShowSecurityHotspotToolTests {
       assertThat(result.isError()).isTrue();
       assertThat(result.content()).singleElement().isInstanceOfSatisfying(McpSchema.TextContent.class,
         content -> assertThat(content.text()).contains("An error occurred during the tool execution: SonarQube answered with Error 500"));
+    }
+
+    @SonarQubeMcpServerTest
+    void it_should_return_the_server_review_comment_field(SonarQubeMcpServerTestHarness harness) {
+      var hotspotKey = "server-hotspot";
+      var details = JsonParser.parseString(generateHotspotDetails(hotspotKey)).getAsJsonObject();
+      details.remove("comments");
+      details.add("comment", JsonParser.parseString("""
+        [{"key": "review-note", "login": "reviewer", "markdown": "Reviewed the fixture"}]
+        """));
+      harness.getMockSonarQubeServer().stubFor(get(HotspotsApi.SHOW_PATH + "?hotspot=" + hotspotKey)
+        .willReturn(aResponse().withResponseBody(Body.fromJsonBytes(details.toString().getBytes(StandardCharsets.UTF_8)))));
+
+      var result = harness.newClient().callTool(ShowSecurityHotspotTool.TOOL_NAME,
+        Map.of(ShowSecurityHotspotTool.HOTSPOT_KEY_PROPERTY, hotspotKey));
+
+      assertThat(result.isError()).isFalse();
+      var text = ((McpSchema.TextContent) result.content().getFirst()).text();
+      var comments = JsonParser.parseString(text).getAsJsonObject().getAsJsonArray("comments");
+      assertThat(comments).singleElement().satisfies(entry ->
+        assertThat(entry.getAsJsonObject().get("markdown").getAsString()).isEqualTo("Reviewed the fixture"));
+    }
+
+    @SonarQubeMcpServerTest
+    void it_should_return_no_comments_when_the_server_omits_comments(SonarQubeMcpServerTestHarness harness) {
+      var hotspotKey = "server-hotspot";
+      var details = JsonParser.parseString(generateHotspotDetails(hotspotKey)).getAsJsonObject();
+      details.remove("comments");
+      harness.getMockSonarQubeServer().stubFor(get(HotspotsApi.SHOW_PATH + "?hotspot=" + hotspotKey)
+        .willReturn(aResponse().withResponseBody(Body.fromJsonBytes(details.toString().getBytes(StandardCharsets.UTF_8)))));
+
+      var result = harness.newClient().callTool(ShowSecurityHotspotTool.TOOL_NAME,
+        Map.of(ShowSecurityHotspotTool.HOTSPOT_KEY_PROPERTY, hotspotKey));
+
+      assertThat(result.isError()).isFalse();
+      var text = ((McpSchema.TextContent) result.content().getFirst()).text();
+      assertThat(JsonParser.parseString(text).getAsJsonObject().getAsJsonArray("comments")).isEmpty();
     }
 
     @SonarQubeMcpServerTest
