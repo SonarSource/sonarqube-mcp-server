@@ -17,7 +17,8 @@
 package org.sonarsource.sonarqube.mcp.tools;
 
 /** Startup decisions only; caller-specific authorization remains in the request and execution layers. */
-public record ToolCapabilities(boolean cloud, boolean architecture, boolean dependencyRisks, boolean agenticReadiness,
+public record ToolCapabilities(boolean cloud, boolean architecture, boolean hotspotsMigratedToIssues,
+                               boolean dependencyRisks, boolean agenticReadiness,
                                boolean vortexProxy, AnalysisMode analysisMode) {
 
   public enum AnalysisMode {

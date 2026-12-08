@@ -21,7 +21,8 @@ import java.util.List;
 
 public record SearchSecurityHotspotsToolResponse(
   List<Hotspot> hotspots,
-  Paging paging) {
+  Paging paging,
+  @Nullable String deprecationNotice) {
 
   public record Hotspot(
     String key,

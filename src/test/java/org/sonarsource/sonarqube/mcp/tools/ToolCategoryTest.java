@@ -107,6 +107,12 @@ class ToolCategoryTest {
   }
 
   @Test
+  void should_deduplicate_case_insensitive_keys_and_ignore_unrecognized_all() {
+    assertThat(ToolCategory.parseCategories("security-hotspots,SECURITY-HOTSPOTS")).containsExactly(ToolCategory.SECURITY_HOTSPOTS);
+    assertThat(ToolCategory.parseCategories("all")).isEmpty();
+  }
+
+  @Test
   void should_return_default_enabled_categories_for_null_or_empty_string() {
     var defaultCategories = ToolCategory.defaultEnabled();
 

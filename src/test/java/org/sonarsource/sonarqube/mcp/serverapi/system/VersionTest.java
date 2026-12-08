@@ -17,6 +17,7 @@
 package org.sonarsource.sonarqube.mcp.serverapi.system;
 
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.Test;
 
@@ -61,5 +62,11 @@ class VersionTest {
   @ValueSource(strings = {"9.9.1", "10.4", "24.12", "25.0", "2024.12"})
   void it_should_consider_unsupported_sonarqube_server_versions(String versionName) {
     assertThat(Version.create(versionName).isSupportedSonarQubeServerVersion()).isFalse();
+  }
+
+  @ParameterizedTest
+  @CsvSource({"2026.4, false", "2026.5, true", "2026.6, true", "26.7, false", "26.8, true", "26.9, true", "10.7, false"})
+  void it_should_check_server_and_community_build_min_releases(String versionName, boolean expected) {
+    assertThat(Version.create(versionName).satisfiesMinRelease(Version.create("2026.5"), Version.create("26.8"))).isEqualTo(expected);
   }
 }

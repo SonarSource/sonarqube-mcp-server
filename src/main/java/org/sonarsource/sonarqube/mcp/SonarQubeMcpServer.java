@@ -69,6 +69,7 @@ import org.sonarsource.sonarqube.mcp.tools.ToolDefinitionBuilder;
 import org.sonarsource.sonarqube.mcp.tools.ToolParameters;
 import org.sonarsource.sonarqube.mcp.tools.agenticreadiness.ListAgenticReadinessAssessmentsTool;
 import org.sonarsource.sonarqube.mcp.tools.agenticreadiness.StartAgenticReadinessAssessmentTool;
+import org.sonarsource.sonarqube.mcp.tools.hotspots.HotspotDeprecation;
 import org.sonarsource.sonarqube.mcp.tools.proxied.ProxiedMcpTool;
 import org.sonarsource.sonarqube.mcp.transport.HttpServerTransportProvider;
 import org.sonarsource.sonarqube.mcp.transport.HttpTransportSettings;
@@ -351,6 +352,10 @@ public class SonarQubeMcpServer implements ServerApiProvider {
     if ((capabilities.vortexProxy() || capabilities.vortexAnalysis()) && !mcpConfiguration.isToolCategoryEnabled(ToolCategory.VORTEX)) {
       LOG.warn("Vortex tools registered via the deprecated 'cag'/'analysis' toolset name(s) - consider adding 'vortex' to SONARQUBE_TOOLSETS instead.");
       composedInstructions += VORTEX_DEPRECATED_TOOLSET_INSTRUCTIONS;
+    }
+    if (capabilities.hotspotsMigratedToIssues() && mcpConfiguration.isToolCategoryEnabled(ToolCategory.SECURITY_HOTSPOTS)) {
+      LOG.warn(HotspotDeprecation.TOOLSET_WARNING);
+      composedInstructions += HotspotDeprecation.toolsetInstructions(mcpConfiguration::isToolCategoryEnabled);
     }
     var proxiedInstructions = proxiedToolsLoader.getProxiedInstructions();
     composedInstructions = ProxiedToolsLoader.composeInstructions(composedInstructions, proxiedInstructions);

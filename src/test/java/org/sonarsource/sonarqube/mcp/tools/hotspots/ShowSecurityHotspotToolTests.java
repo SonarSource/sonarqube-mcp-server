@@ -44,6 +44,10 @@ class ShowSecurityHotspotToolTests {
     assertThat(tool.annotations().openWorldHint()).isTrue();
     assertThat(tool.annotations().idempotentHint()).isFalse();
     assertThat(tool.annotations().destructiveHint()).isFalse();
+
+    assertThat(tool.description()).isEqualTo(
+      "Get detailed information about a specific Security Hotspot, including rule details, code context, flows, and comments. " + HotspotDeprecation.DEPRECATION_NOTICE);
+    assertThat(tool.outputSchema()).isNull();
   }
 
   @Nested
@@ -113,8 +117,9 @@ class ShowSecurityHotspotToolTests {
             "vulnerabilityDescription" : "Using hardcoded IP addresses makes the code less portable.",
             "fixRecommendations" : "Use configuration files or environment variables instead."
           },
-          "canChangeStatus" : true
-        }""");
+          "canChangeStatus" : true,
+          "deprecationNotice" : %s
+        }""".formatted(HotspotTestSupport.DEPRECATION_NOTICE_JSON));
       assertThat(harness.getMockSonarQubeServer().getReceivedRequests())
         .contains(new ReceivedRequest("Bearer token", ""));
     }
@@ -195,10 +200,29 @@ class ShowSecurityHotspotToolTests {
             "vulnerabilityDescription" : "Using hardcoded IP addresses makes the code less portable.",
             "fixRecommendations" : "Use configuration files or environment variables instead."
           },
-          "canChangeStatus" : true
-        }""");
+          "canChangeStatus" : true,
+          "deprecationNotice" : %s
+        }""".formatted(HotspotTestSupport.DEPRECATION_NOTICE_JSON));
       assertThat(harness.getMockSonarQubeServer().getReceivedRequests())
         .contains(new ReceivedRequest("Bearer token", ""));
+    }
+
+    @SonarQubeMcpServerTest
+    void it_should_not_deprecate_before_migration_version(SonarQubeMcpServerTestHarness harness) {
+      var hotspotKey = "AXJMFm6ERa2AinNL_0fP";
+      harness.getMockSonarQubeServer().stubFor(get(HotspotsApi.SHOW_PATH + "?hotspot=" + hotspotKey)
+        .willReturn(aResponse().withResponseBody(Body.fromJsonBytes(generateHotspotDetails(hotspotKey).getBytes(StandardCharsets.UTF_8)))));
+      var mcpClient = harness.newClient(Map.of("SONARQUBE_VERSION", "2026.4"));
+      var tool = mcpClient.listTools().stream().filter(t -> t.name().equals(ShowSecurityHotspotTool.TOOL_NAME)).findFirst().orElseThrow();
+      assertThat(tool.description()).isEqualTo("Get detailed information about a specific Security Hotspot, including rule details, code context, flows, and comments.");
+      var result = mcpClient.callTool(ShowSecurityHotspotTool.TOOL_NAME, Map.of(ShowSecurityHotspotTool.HOTSPOT_KEY_PROPERTY, hotspotKey));
+      assertResultEquals(result,
+        "{\"key\":\"AXJMFm6ERa2AinNL_0fP\",\"component\":\"com.example:project:src/main/java/com/example/Service.java\",\"project\":\"com.example:project\",\"securityCategory\":\"sql-injection\","
+        + "\"vulnerabilityProbability\":\"HIGH\",\"status\":\"TO_REVIEW\",\"line\":42,\"message\":\"Make sure using this hardcoded IP address is safe here.\",\"assignee\":\"john.doe\","
+        + "\"author\":\"jane.smith\",\"creationDate\":\"2023-05-13T17:55:39+0200\",\"updateDate\":\"2023-05-14T10:20:15+0200\",\"textRange\":{\"startLine\":42,\"endLine\":42,\"startOffset\":15,\"endOffset\":30},"
+        + "\"flows\":[],\"comments\":[],\"rule\":{\"key\":\"java:S1313\",\"name\":\"IP addresses should not be hardcoded\",\"securityCategory\":\"sql-injection\",\"vulnerabilityProbability\":\"HIGH\","
+        + "\"riskDescription\":\"Hardcoded IP addresses can lead to security vulnerabilities.\",\"vulnerabilityDescription\":\"Using hardcoded IP addresses makes the code less portable.\","
+        + "\"fixRecommendations\":\"Use configuration files or environment variables instead.\"},\"canChangeStatus\":true}");
     }
   }
 

@@ -37,7 +37,8 @@ public record ShowSecurityHotspotToolResponse(
   List<Flow> flows,
   List<Comment> comments,
   Rule rule,
-  boolean canChangeStatus
+  boolean canChangeStatus,
+  @Nullable String deprecationNotice
 ) {
 
   public record TextRange(

@@ -53,6 +53,7 @@ public final class ToolCapabilitiesResolver {
     var cloud = configuration.isSonarQubeCloud();
     // Community Build uses short-year versions and does not include Architecture.
     var architecture = cloud || (serverVersion != null && serverVersion.satisfiesMinRequirement(Version.create("2026.6")));
+    var hotspotsMigratedToIssues = cloud || (serverVersion != null && serverVersion.satisfiesMinRelease(Version.create("2026.5"), Version.create("26.8")));
     var dependencyRisks = configuration.isToolCategoryEnabled(ToolCategory.DEPENDENCY_RISKS)
       && (configuration.isHttpEnabled() || cloud || serverApi.featuresApi().listFeatures().contains(Feature.SCA));
     var vortexRelevant = configuration.isToolCategoryEnabled(ToolCategory.CAG)
@@ -62,7 +63,8 @@ public final class ToolCapabilitiesResolver {
     var vortexAnalysis = resolveVortexAnalysis(organization, organizations, vortexRelevant, vortexProxy);
     var agenticReadiness = resolveAgenticReadiness(organization, organizations);
     var analysis = resolveAnalysis(vortexAnalysis);
-    return new Resolution(new ToolCapabilities(cloud, architecture, dependencyRisks, agenticReadiness, vortexProxy, analysis.mode()), analysis.bridgeClient());
+    return new Resolution(new ToolCapabilities(cloud, architecture, hotspotsMigratedToIssues, dependencyRisks, agenticReadiness, vortexProxy, analysis.mode()),
+      analysis.bridgeClient());
   }
 
   private boolean resolveVortexAnalysis(@Nullable ResolvedOrganization organization, List<ResolvedOrganization> organizations,

@@ -23,5 +23,6 @@ public record ChangeSecurityHotspotStatusToolResponse(
   String message,
   String hotspotKey,
   String newStatus,
-  @Nullable String newResolution
+  @Nullable String newResolution,
+  @Nullable String deprecationNotice
 ) {}

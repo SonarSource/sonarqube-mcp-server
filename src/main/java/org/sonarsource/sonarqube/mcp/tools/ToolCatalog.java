@@ -104,9 +104,11 @@ public final class ToolCatalog {
     register(new ChangeIssueStatusTool(provider));
     register(new SearchMyProjectsTool(provider, cloud));
     register(new SearchIssuesTool(provider, cloud));
-    register(new SearchSecurityHotspotsTool(provider));
-    register(new ShowSecurityHotspotTool(provider));
-    register(new ChangeSecurityHotspotStatusTool(provider));
+    var hotspotsMigratedToIssues = capabilities.hotspotsMigratedToIssues();
+    var issuesToolsetEnabled = configuration.isToolCategoryEnabled(ToolCategory.ISSUES);
+    register(new SearchSecurityHotspotsTool(provider, hotspotsMigratedToIssues, issuesToolsetEnabled));
+    register(new ShowSecurityHotspotTool(provider, hotspotsMigratedToIssues, issuesToolsetEnabled));
+    register(new ChangeSecurityHotspotStatusTool(provider, hotspotsMigratedToIssues, issuesToolsetEnabled));
     register(new ProjectStatusTool(provider));
     register(new ShowRuleTool(provider, cloud));
     register(new ListQualityGatesTool(provider, cloud));

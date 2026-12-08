@@ -16,6 +16,7 @@
  */
 package org.sonarsource.sonarqube.mcp.tools.hotspots;
 
+import jakarta.annotation.Nullable;
 import java.util.Collections;
 import java.util.List;
 import org.sonarsource.sonarqube.mcp.serverapi.ServerApiProvider;
@@ -33,28 +34,33 @@ public class ShowSecurityHotspotTool extends Tool {
   private static final ToolAvailability REGISTRATION_AVAILABILITY = ToolAvailability.inCategory(ToolCategory.SECURITY_HOTSPOTS);
 
   private final ServerApiProvider serverApiProvider;
+  @Nullable
+  private final String deprecationNotice;
 
-  public ShowSecurityHotspotTool(ServerApiProvider serverApiProvider) {
+  public ShowSecurityHotspotTool(ServerApiProvider serverApiProvider, boolean hotspotsMigratedToIssues, boolean issuesToolsetEnabled) {
     super(ToolDefinitionBuilder.builder()
       .setName(TOOL_NAME)
       .setTitle("Show SonarQube Security Hotspot Details")
-      .setDescription("Get detailed information about a specific Security Hotspot, including rule details, code context, flows, and comments.")
+      .setDescription(HotspotDeprecation.describe(
+        "Get detailed information about a specific Security Hotspot, including rule details, code context, flows, and comments.",
+        hotspotsMigratedToIssues, issuesToolsetEnabled))
       .addRequiredStringProperty(HOTSPOT_KEY_PROPERTY, "The key of the Security Hotspot to retrieve")
       .setReadOnlyHint()
       .build(),
       REGISTRATION_AVAILABILITY);
     this.serverApiProvider = serverApiProvider;
+    this.deprecationNotice = HotspotDeprecation.notice(hotspotsMigratedToIssues, issuesToolsetEnabled);
   }
 
   @Override
   public Tool.Result execute(Tool.Arguments arguments) {
     var hotspotKey = arguments.getStringOrThrow(HOTSPOT_KEY_PROPERTY);
     var response = serverApiProvider.get().hotspotsApi().show(hotspotKey);
-    var toolResponse = buildStructuredContent(response);
+    var toolResponse = buildStructuredContent(response, deprecationNotice);
     return Tool.Result.success(toolResponse);
   }
 
-  private static ShowSecurityHotspotToolResponse buildStructuredContent(ShowResponse response) {
+  private static ShowSecurityHotspotToolResponse buildStructuredContent(ShowResponse response, @Nullable String deprecationNotice) {
     ShowSecurityHotspotToolResponse.TextRange textRange = null;
     if (response.textRange() != null) {
       textRange = new ShowSecurityHotspotToolResponse.TextRange(
@@ -122,7 +128,8 @@ public class ShowSecurityHotspotTool extends Tool {
       flows,
       comments,
       rule,
-      response.canChangeStatus()
+      response.canChangeStatus(),
+      deprecationNotice
     );
   }
 
