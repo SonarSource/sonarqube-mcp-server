@@ -57,7 +57,7 @@ from release_evidence import collect
 
 ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages"
 ANTHROPIC_API_VERSION = "2023-06-01"
-DEFAULT_MODEL = "claude-sonnet-4-6"
+DEFAULT_MODEL = "claude-sonnet-5-5"
 EDITORIAL_BRIEF = Path(__file__).with_name("release-notes-brief.md").read_text(encoding="utf-8")
 # Adaptive thinking and the final Markdown share this limit.
 MAX_TOKENS = 8192
