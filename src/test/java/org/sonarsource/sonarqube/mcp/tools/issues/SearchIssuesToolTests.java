@@ -34,9 +34,12 @@ import static org.sonarsource.sonarqube.mcp.harness.SonarQubeMcpTestClient.asser
 
 class SearchIssuesToolTests {
 
+  private static final Map<String, String> SERVER_ENV = Map.of("SONARQUBE_TOOLSETS", "issues");
+  private static final Map<String, String> CLOUD_ENV = Map.of("SONARQUBE_ORG", "org", "SONARQUBE_TOOLSETS", "issues");
+
   @SonarQubeMcpServerTest
   void it_should_validate_annotations(SonarQubeMcpServerTestHarness harness) {
-    var mcpClient = harness.newClient();
+    var mcpClient = harness.newClient(SERVER_ENV);
 
     var tool = mcpClient.listTools().stream().filter(t -> t.name().equals(SearchIssuesTool.TOOL_NAME)).findFirst().orElseThrow();
 
@@ -47,11 +50,12 @@ class SearchIssuesToolTests {
     assertThat(tool.annotations().destructiveHint()).isFalse();
 
     assertThat(tool.outputSchema()).isNull();
+    assertThat(harness.getMockSonarQubeServer().hasReceivedInstalledPluginsRequest()).isFalse();
   }
 
   @SonarQubeMcpServerTest
   void it_should_fail_when_in_new_code_period_is_used_with_multiple_components(SonarQubeMcpServerTestHarness harness) {
-    var mcpClient = harness.newClient();
+    var mcpClient = harness.newClient(SERVER_ENV);
 
     var result = mcpClient.callTool(
       SearchIssuesTool.TOOL_NAME,
@@ -67,8 +71,7 @@ class SearchIssuesToolTests {
     @SonarQubeMcpServerTest
     void it_should_return_an_error_if_the_request_fails_due_to_token_permission(SonarQubeMcpServerTestHarness harness) {
       harness.getMockSonarQubeServer().stubFor(get(IssuesApi.SEARCH_PATH + "?organization=org").willReturn(aResponse().withStatus(403)));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(SearchIssuesTool.TOOL_NAME);
 
@@ -95,8 +98,7 @@ class SearchIssuesToolTests {
                 "users": []
               }
             """.formatted(generateIssue(issueKey, ruleName, projectName)).getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(
         SearchIssuesTool.TOOL_NAME,
@@ -151,8 +153,7 @@ class SearchIssuesToolTests {
                 "users": []
               }
             """.formatted(generateIssue(issueKey, ruleName, projectName)).getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(
         SearchIssuesTool.TOOL_NAME,
@@ -208,8 +209,7 @@ class SearchIssuesToolTests {
                 "users": []
               }
             """.formatted(generateIssue(issueKey, ruleName, projectName)).getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(
         SearchIssuesTool.TOOL_NAME,
@@ -264,8 +264,7 @@ class SearchIssuesToolTests {
                 "users": []
               }
             """.formatted(generateIssue(issueKey, ruleName, projectName)).getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(
         SearchIssuesTool.TOOL_NAME,
@@ -321,8 +320,7 @@ class SearchIssuesToolTests {
                 "users": []
               }
             """.formatted(generateIssue(issueKey, ruleName, projectName)).getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(
         SearchIssuesTool.TOOL_NAME,
@@ -378,8 +376,7 @@ class SearchIssuesToolTests {
                 "users": []
               }
             """.formatted(generateIssue(issueKey, ruleName, projectName)).getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(
         SearchIssuesTool.TOOL_NAME,
@@ -434,8 +431,7 @@ class SearchIssuesToolTests {
                 "users": []
               }
             """.formatted(generateIssue(issueKey, ruleName, projectName)).getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(SearchIssuesTool.TOOL_NAME);
 
@@ -488,8 +484,7 @@ class SearchIssuesToolTests {
                 "users": []
               }
             """.formatted(generateIssue(issueKey, ruleName, projectName)).getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(
         SearchIssuesTool.TOOL_NAME,
@@ -544,8 +539,7 @@ class SearchIssuesToolTests {
                 "users": []
               }
             """.formatted(generateIssue(issueKey, ruleName, projectName)).getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(
         SearchIssuesTool.TOOL_NAME,
@@ -602,8 +596,7 @@ class SearchIssuesToolTests {
                 "users": []
               }
             """.formatted(generateIssueWithNullTextRange(issueKey, ruleName, projectName)).getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(SearchIssuesTool.TOOL_NAME);
 
@@ -653,8 +646,7 @@ class SearchIssuesToolTests {
                 "users": []
               }
             """.formatted(generateIssue(issueKey, ruleName, projectName)).getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(
         SearchIssuesTool.TOOL_NAME,
@@ -698,7 +690,7 @@ class SearchIssuesToolTests {
     @SonarQubeMcpServerTest
     void it_should_return_an_error_if_the_request_fails_due_to_token_permission(SonarQubeMcpServerTestHarness harness) {
       harness.getMockSonarQubeServer().stubFor(get(IssuesApi.SEARCH_PATH).willReturn(aResponse().withStatus(403)));
-      var mcpClient = harness.newClient();
+      var mcpClient = harness.newClient(SERVER_ENV);
 
       var result = mcpClient.callTool(SearchIssuesTool.TOOL_NAME);
 
@@ -725,7 +717,7 @@ class SearchIssuesToolTests {
                 "users": []
               }
             """.formatted(generateIssue(issueKey, ruleName, projectName)).getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient();
+      var mcpClient = harness.newClient(SERVER_ENV);
 
       var result = mcpClient.callTool(
         SearchIssuesTool.TOOL_NAME,
@@ -780,7 +772,7 @@ class SearchIssuesToolTests {
                 "users": []
               }
             """.formatted(generateIssue(issueKey, ruleName, projectName)).getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient();
+      var mcpClient = harness.newClient(SERVER_ENV);
 
       var result = mcpClient.callTool(
         SearchIssuesTool.TOOL_NAME,
@@ -836,7 +828,7 @@ class SearchIssuesToolTests {
                 "users": []
               }
             """.formatted(generateIssue(issueKey, ruleName, projectName)).getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient();
+      var mcpClient = harness.newClient(SERVER_ENV);
 
       var result = mcpClient.callTool(
         SearchIssuesTool.TOOL_NAME,
@@ -891,7 +883,7 @@ class SearchIssuesToolTests {
                 "users": []
               }
             """.formatted(generateIssue(issueKey, ruleName, projectName)).getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient();
+      var mcpClient = harness.newClient(SERVER_ENV);
 
       var result = mcpClient.callTool(
         SearchIssuesTool.TOOL_NAME,
@@ -947,7 +939,7 @@ class SearchIssuesToolTests {
                 "users": []
               }
             """.formatted(generateIssue(issueKey, ruleName, projectName)).getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient();
+      var mcpClient = harness.newClient(SERVER_ENV);
 
       var result = mcpClient.callTool(
         SearchIssuesTool.TOOL_NAME,
@@ -1003,7 +995,7 @@ class SearchIssuesToolTests {
                 "users": []
               }
             """.formatted(generateIssue(issueKey, ruleName, projectName)).getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient();
+      var mcpClient = harness.newClient(SERVER_ENV);
 
       var result = mcpClient.callTool(
         SearchIssuesTool.TOOL_NAME,
@@ -1074,7 +1066,7 @@ class SearchIssuesToolTests {
                 "users": []
               }
             """.formatted(generateIssue(issueKey, ruleName, projectName)).getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient();
+      var mcpClient = harness.newClient(SERVER_ENV);
 
       var result = mcpClient.callTool(
         SearchIssuesTool.TOOL_NAME,
@@ -1129,8 +1121,7 @@ class SearchIssuesToolTests {
                 "users": []
               }
             """.formatted(generateIssue(issueKey, ruleName, projectName)).getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(
         SearchIssuesTool.TOOL_NAME,
@@ -1185,8 +1176,7 @@ class SearchIssuesToolTests {
                 "users": []
               }
             """.formatted(generateIssue(issueKey, ruleName, projectName)).getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(SearchIssuesTool.TOOL_NAME);
 
@@ -1239,7 +1229,7 @@ class SearchIssuesToolTests {
                 "users": []
               }
             """.formatted(generateIssue(issueKey, ruleName, projectName)).getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient();
+      var mcpClient = harness.newClient(SERVER_ENV);
 
       var result = mcpClient.callTool(
         SearchIssuesTool.TOOL_NAME,
@@ -1294,7 +1284,7 @@ class SearchIssuesToolTests {
                 "users": []
               }
             """.formatted(generateIssue(issueKey, ruleName, projectName)).getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient();
+      var mcpClient = harness.newClient(SERVER_ENV);
 
       var result = mcpClient.callTool(
         SearchIssuesTool.TOOL_NAME,
@@ -1351,7 +1341,7 @@ class SearchIssuesToolTests {
                 "users": []
               }
             """.formatted(generateIssue(issueKey, ruleName, projectName)).getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient();
+      var mcpClient = harness.newClient(SERVER_ENV);
 
       var result = mcpClient.callTool(
         SearchIssuesTool.TOOL_NAME,
@@ -1407,7 +1397,7 @@ class SearchIssuesToolTests {
                 "users": []
               }
             """.formatted(generateIssue(issueKey, ruleName, projectName)).getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient();
+      var mcpClient = harness.newClient(SERVER_ENV);
 
       var result = mcpClient.callTool(
         SearchIssuesTool.TOOL_NAME,
@@ -1465,7 +1455,7 @@ class SearchIssuesToolTests {
                 "users": []
               }
             """.formatted(generateIssue(issueKey, ruleName, projectName)).getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient();
+      var mcpClient = harness.newClient(SERVER_ENV);
 
       var result = mcpClient.callTool(
         SearchIssuesTool.TOOL_NAME,
@@ -1522,7 +1512,7 @@ class SearchIssuesToolTests {
                 "users": []
               }
             """.formatted(generateIssue(issueKey, ruleName, projectName)).getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient();
+      var mcpClient = harness.newClient(SERVER_ENV);
 
       var result = mcpClient.callTool(
         SearchIssuesTool.TOOL_NAME,

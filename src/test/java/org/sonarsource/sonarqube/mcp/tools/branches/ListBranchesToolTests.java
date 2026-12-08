@@ -33,11 +33,12 @@ import static org.sonarsource.sonarqube.mcp.harness.SonarQubeMcpTestClient.asser
 
 class ListBranchesToolTests {
 
-  private static final Map<String, String> SONARQUBE_CLOUD_ENV = Map.of("SONARQUBE_ORG", "org");
+  private static final Map<String, String> SERVER_ENV = Map.of("SONARQUBE_TOOLSETS", "projects");
+  private static final Map<String, String> CLOUD_ENV = Map.of("SONARQUBE_ORG", "org", "SONARQUBE_TOOLSETS", "projects");
 
   @SonarQubeMcpServerTest
   void it_should_validate_server_annotations(SonarQubeMcpServerTestHarness harness) {
-    var mcpClient = harness.newClient();
+    var mcpClient = harness.newClient(SERVER_ENV);
 
     var tool = mcpClient.listTools().stream().filter(t -> t.name().equals(ListBranchesTool.TOOL_NAME)).findFirst().orElseThrow();
 
@@ -49,11 +50,12 @@ class ListBranchesToolTests {
     assertThat(inputProperties).doesNotContainKey(ListBranchesTool.BRANCH_TYPES_PROPERTY);
 
     assertThat(tool.outputSchema()).isNull();
+    assertThat(harness.getMockSonarQubeServer().hasReceivedInstalledPluginsRequest()).isFalse();
   }
 
   @SonarQubeMcpServerTest
   void it_should_validate_cloud_annotations(SonarQubeMcpServerTestHarness harness) {
-    var mcpClient = harness.newClient(SONARQUBE_CLOUD_ENV);
+    var mcpClient = harness.newClient(CLOUD_ENV);
 
     var tool = mcpClient.listTools().stream().filter(t -> t.name().equals(ListBranchesTool.TOOL_NAME)).findFirst().orElseThrow();
 
@@ -74,7 +76,7 @@ class ListBranchesToolTests {
   void it_should_return_an_error_if_the_request_fails_due_to_token_permission(SonarQubeMcpServerTestHarness harness) {
     harness.getMockSonarQubeServer().stubFor(get(ProjectBranchesApi.BRANCHES_LIST_PATH + "?project=my_project")
       .willReturn(aResponse().withStatus(403)));
-    var mcpClient = harness.newClient();
+    var mcpClient = harness.newClient(SERVER_ENV);
 
     var result = mcpClient.callTool(ListBranchesTool.TOOL_NAME, Map.of(ListBranchesTool.PROJECT_KEY_PROPERTY, "my_project"));
 
@@ -87,7 +89,7 @@ class ListBranchesToolTests {
       .willReturn(aResponse().withResponseBody(
         Body.fromJsonBytes(generateEmptyBranchesResponse().getBytes(StandardCharsets.UTF_8))
       )));
-    var mcpClient = harness.newClient();
+    var mcpClient = harness.newClient(SERVER_ENV);
 
     var result = mcpClient.callTool(ListBranchesTool.TOOL_NAME, Map.of(ListBranchesTool.PROJECT_KEY_PROPERTY, "my_project"));
 
@@ -107,7 +109,7 @@ class ListBranchesToolTests {
       .willReturn(aResponse().withResponseBody(
         Body.fromJsonBytes(generateSonarQubeServerBranchesResponse().getBytes(StandardCharsets.UTF_8))
       )));
-    var mcpClient = harness.newClient();
+    var mcpClient = harness.newClient(SERVER_ENV);
 
     var result = mcpClient.callTool(ListBranchesTool.TOOL_NAME, Map.of(ListBranchesTool.PROJECT_KEY_PROPERTY, "my_project"));
 
@@ -139,7 +141,7 @@ class ListBranchesToolTests {
       .willReturn(aResponse().withResponseBody(
         Body.fromJsonBytes(generateSonarCloudBranchesResponse().getBytes(StandardCharsets.UTF_8))
       )));
-    var mcpClient = harness.newClient(SONARQUBE_CLOUD_ENV);
+    var mcpClient = harness.newClient(CLOUD_ENV);
 
     var result = mcpClient.callTool(ListBranchesTool.TOOL_NAME, Map.of(ListBranchesTool.PROJECT_KEY_PROPERTY, "my_project"));
 
@@ -172,7 +174,7 @@ class ListBranchesToolTests {
       .willReturn(aResponse().withResponseBody(
         Body.fromJsonBytes(generateSonarCloudBranchesResponse().getBytes(StandardCharsets.UTF_8))
       )));
-    var mcpClient = harness.newClient(SONARQUBE_CLOUD_ENV);
+    var mcpClient = harness.newClient(CLOUD_ENV);
 
     var result = mcpClient.callTool(ListBranchesTool.TOOL_NAME, Map.of(
       ListBranchesTool.PROJECT_KEY_PROPERTY, "my_project",
@@ -199,7 +201,7 @@ class ListBranchesToolTests {
       .willReturn(aResponse().withResponseBody(
         Body.fromJsonBytes(generateSonarCloudBranchesResponse().getBytes(StandardCharsets.UTF_8))
       )));
-    var mcpClient = harness.newClient(SONARQUBE_CLOUD_ENV);
+    var mcpClient = harness.newClient(CLOUD_ENV);
 
     var result = mcpClient.callTool(ListBranchesTool.TOOL_NAME, Map.of(
       ListBranchesTool.PROJECT_KEY_PROPERTY, "my_project",
@@ -223,7 +225,7 @@ class ListBranchesToolTests {
 
   @SonarQubeMcpServerTest
   void it_should_return_error_for_invalid_branch_types_on_sonarcloud(SonarQubeMcpServerTestHarness harness) {
-    var mcpClient = harness.newClient(SONARQUBE_CLOUD_ENV);
+    var mcpClient = harness.newClient(CLOUD_ENV);
 
     var result = mcpClient.callTool(ListBranchesTool.TOOL_NAME, Map.of(
       ListBranchesTool.PROJECT_KEY_PROPERTY, "my_project",
@@ -238,7 +240,7 @@ class ListBranchesToolTests {
   void it_should_handle_server_error_response(SonarQubeMcpServerTestHarness harness) {
     harness.getMockSonarQubeServer().stubFor(get(ProjectBranchesApi.BRANCHES_LIST_PATH + "?project=my_project")
       .willReturn(aResponse().withStatus(500)));
-    var mcpClient = harness.newClient();
+    var mcpClient = harness.newClient(SERVER_ENV);
 
     var result = mcpClient.callTool(ListBranchesTool.TOOL_NAME, Map.of(ListBranchesTool.PROJECT_KEY_PROPERTY, "my_project"));
 

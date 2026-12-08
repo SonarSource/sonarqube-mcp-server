@@ -34,9 +34,12 @@ import static org.sonarsource.sonarqube.mcp.harness.SonarQubeMcpTestClient.asser
 
 class ChangeIssuesStatusToolTests {
 
+  private static final Map<String, String> SERVER_ENV = Map.of("SONARQUBE_TOOLSETS", "issues");
+  private static final Map<String, String> CLOUD_ENV = Map.of("SONARQUBE_ORG", "org", "SONARQUBE_TOOLSETS", "issues");
+
   @SonarQubeMcpServerTest
   void it_should_validate_input_schema(SonarQubeMcpServerTestHarness harness) throws Exception {
-    var mcpClient = harness.newClient();
+    var mcpClient = harness.newClient(SERVER_ENV);
 
     var tool = mcpClient.listTools().stream().filter(t -> t.name().equals(ChangeIssueStatusTool.TOOL_NAME)).findFirst().orElseThrow();
 
@@ -50,7 +53,7 @@ class ChangeIssuesStatusToolTests {
 
   @SonarQubeMcpServerTest
   void it_should_validate_annotations(SonarQubeMcpServerTestHarness harness) {
-    var mcpClient = harness.newClient();
+    var mcpClient = harness.newClient(SERVER_ENV);
 
     var tool = mcpClient.listTools().stream().filter(t -> t.name().equals(ChangeIssueStatusTool.TOOL_NAME)).findFirst().orElseThrow();
 
@@ -68,7 +71,7 @@ class ChangeIssuesStatusToolTests {
 
     @SonarQubeMcpServerTest
     void it_should_return_an_error_if_the_key_parameter_is_missing(SonarQubeMcpServerTestHarness harness) {
-      var mcpClient = harness.newClient();
+      var mcpClient = harness.newClient(SERVER_ENV);
 
       var result = mcpClient.callTool(
         ChangeIssueStatusTool.TOOL_NAME,
@@ -79,7 +82,7 @@ class ChangeIssuesStatusToolTests {
 
     @SonarQubeMcpServerTest
     void it_should_return_an_error_if_the_status_parameter_is_missing(SonarQubeMcpServerTestHarness harness) {
-      var mcpClient = harness.newClient();
+      var mcpClient = harness.newClient(SERVER_ENV);
 
       var result = mcpClient.callTool(
         ChangeIssueStatusTool.TOOL_NAME,
@@ -90,7 +93,7 @@ class ChangeIssuesStatusToolTests {
 
     @SonarQubeMcpServerTest
     void it_should_return_an_error_if_the_status_parameter_is_unknown(SonarQubeMcpServerTestHarness harness) {
-      var mcpClient = harness.newClient();
+      var mcpClient = harness.newClient(SERVER_ENV);
 
       var result = mcpClient.callTool(
         ChangeIssueStatusTool.TOOL_NAME,
@@ -109,8 +112,7 @@ class ChangeIssuesStatusToolTests {
     @SonarQubeMcpServerTest
     void it_should_return_an_error_if_the_request_fails_due_to_token_permission(SonarQubeMcpServerTestHarness harness) {
       harness.getMockSonarQubeServer().stubFor(post("/api/issues/do_transition").willReturn(aResponse().withStatus(403)));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(
         ChangeIssueStatusTool.TOOL_NAME,
@@ -125,8 +127,7 @@ class ChangeIssuesStatusToolTests {
     @SonarQubeMcpServerTest
     void it_should_change_the_status_to_accept(SonarQubeMcpServerTestHarness harness) {
       harness.getMockSonarQubeServer().stubFor(post("/api/issues/do_transition").willReturn(ok()));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(
         ChangeIssueStatusTool.TOOL_NAME,
@@ -147,8 +148,7 @@ class ChangeIssuesStatusToolTests {
     @SonarQubeMcpServerTest
     void it_should_change_the_status_to_false_positive(SonarQubeMcpServerTestHarness harness) {
       harness.getMockSonarQubeServer().stubFor(post("/api/issues/do_transition").willReturn(ok()));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(
         ChangeIssueStatusTool.TOOL_NAME,
@@ -169,8 +169,7 @@ class ChangeIssuesStatusToolTests {
     @SonarQubeMcpServerTest
     void it_should_reopen_the_issue(SonarQubeMcpServerTestHarness harness) {
       harness.getMockSonarQubeServer().stubFor(post("/api/issues/do_transition").willReturn(ok()));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(
         ChangeIssueStatusTool.TOOL_NAME,
@@ -192,8 +191,7 @@ class ChangeIssuesStatusToolTests {
     void it_should_change_the_status_and_add_a_comment(SonarQubeMcpServerTestHarness harness) {
       harness.getMockSonarQubeServer().stubFor(post("/api/issues/do_transition").willReturn(ok()));
       harness.getMockSonarQubeServer().stubFor(post("/api/issues/add_comment").willReturn(ok()));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(
         ChangeIssueStatusTool.TOOL_NAME,
@@ -217,8 +215,7 @@ class ChangeIssuesStatusToolTests {
     @SonarQubeMcpServerTest
     void it_should_not_call_add_comment_when_no_comment_is_provided(SonarQubeMcpServerTestHarness harness) {
       harness.getMockSonarQubeServer().stubFor(post("/api/issues/do_transition").willReturn(ok()));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(
         ChangeIssueStatusTool.TOOL_NAME,
@@ -238,8 +235,7 @@ class ChangeIssuesStatusToolTests {
     @SonarQubeMcpServerTest
     void it_should_not_call_add_comment_when_comment_is_blank(SonarQubeMcpServerTestHarness harness) {
       harness.getMockSonarQubeServer().stubFor(post("/api/issues/do_transition").willReturn(ok()));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(
         ChangeIssueStatusTool.TOOL_NAME,
@@ -261,8 +257,7 @@ class ChangeIssuesStatusToolTests {
     void it_should_report_a_partial_failure_when_the_comment_cannot_be_added(SonarQubeMcpServerTestHarness harness) {
       harness.getMockSonarQubeServer().stubFor(post("/api/issues/do_transition").willReturn(ok()));
       harness.getMockSonarQubeServer().stubFor(post("/api/issues/add_comment").willReturn(aResponse().withStatus(403)));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(
         ChangeIssueStatusTool.TOOL_NAME,
