@@ -24,5 +24,5 @@ class GeneratorTest(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "truncated"):
                 generator.call_anthropic("fixture", "test-model", "evidence")
         request = json.loads(send.call_args.args[0].data)
-        self.assertIn("at most five user tasks", request["system"])
+        self.assertEqual(request["system"], Path(__file__).with_name("release-notes-brief.md").read_text(encoding="utf-8"))
         self.assertEqual(request["messages"], [{"role": "user", "content": "evidence"}])

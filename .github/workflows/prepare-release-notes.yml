@@ -117,7 +117,7 @@ jobs:
             fi
             echo "- Notes generation: \`$GENERATE_OUTCOME\`"
             echo ""
-            echo "What would a user try? Is it available to them in this release? Which bullet can we delete?"
+            echo "Which important changes would a user miss here? Is the availability clear? Can related entries be combined?"
             echo ""
             if [[ "$REPLAY" != true ]]; then
               echo "Review and edit the draft, then confirm the notes when starting Full release."
