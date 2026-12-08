@@ -21,7 +21,7 @@ import org.sonarsource.sonarqube.mcp.serverapi.exception.SonarMcpException;
 public class HotspotsNotAvailableException extends SonarMcpException {
 
   public HotspotsNotAvailableException(Throwable cause) {
-    super("Security Hotspots API is not available on this server", cause);
+    super("Security Hotspots are no longer available on this server, use the issue tools", cause);
   }
 
 }

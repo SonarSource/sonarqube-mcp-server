@@ -76,13 +76,11 @@ public class ChangeSecurityHotspotStatusTool extends Tool {
       return Tool.Result.failure("Resolution should not be provided when status is TO_REVIEW");
     }
 
-    var hotspotsApi = serverApiProvider.get().hotspotsApi();
-    return HotspotTools.execute(() -> {
-      hotspotsApi.changeStatus(hotspotKey, status, resolution, comment);
-      var message = "The Security Hotspot status was successfully changed.";
-      var response = new ChangeSecurityHotspotStatusToolResponse(true, message, hotspotKey, status, resolution);
-      return Tool.Result.success(response);
-    });
+    serverApiProvider.get().hotspotsApi().changeStatus(hotspotKey, status, resolution, comment);
+
+    var message = "The Security Hotspot status was successfully changed.";
+    var response = new ChangeSecurityHotspotStatusToolResponse(true, message, hotspotKey, status, resolution);
+    return Tool.Result.success(response);
   }
 
 }

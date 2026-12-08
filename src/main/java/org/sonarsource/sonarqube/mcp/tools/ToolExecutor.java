@@ -36,6 +36,7 @@ import org.sonarsource.sonarqube.mcp.serverapi.exception.NotFoundException;
 import org.sonarsource.sonarqube.mcp.serverapi.exception.ServerApiException;
 import org.sonarsource.sonarqube.mcp.serverapi.exception.ServerInternalErrorException;
 import org.sonarsource.sonarqube.mcp.serverapi.exception.UnauthorizedException;
+import org.sonarsource.sonarqube.mcp.serverapi.hotspots.HotspotsNotAvailableException;
 import org.sonarsource.sonarqube.mcp.slcore.BackendService;
 import org.sonarsource.sonarqube.mcp.tools.exception.MissingRequiredArgumentException;
 
@@ -200,9 +201,8 @@ public class ToolExecutor {
 
   private static Tool.Result handleExecutionError(Exception e, String toolName, long startTime) {
     var executionTime = System.currentTimeMillis() - startTime;
-    var message = formatErrorMessage(e);
     LOG.error("Tool failed: " + toolName + " (execution time: " + executionTime + "ms)", e);
-    return Tool.Result.failure("An error occurred during the tool execution: " + message);
+    return Tool.Result.failure(formatErrorMessage(e));
   }
 
   private static String resolveErrorType(Exception e) {
@@ -210,6 +210,7 @@ public class ToolExecutor {
       case UnauthorizedException ignored -> "unauthorized";
       case ForbiddenException ignored -> "forbidden";
       case NotFoundException ignored -> "not_found";
+      case HotspotsNotAvailableException ignored -> "not_found";
       case ServerInternalErrorException ignored -> "server_error";
       case ServerApiException ignored -> "server_api_error";
       case MissingRequiredArgumentException ignored -> "missing_argument";
@@ -220,13 +221,17 @@ public class ToolExecutor {
   }
 
   private static String formatErrorMessage(Exception e) {
-    return switch (e) {
+    if (e instanceof HotspotsNotAvailableException) {
+      return e.getMessage();
+    }
+    var message = switch (e) {
       case UnauthorizedException ex -> ex.getMessage() + ". Please verify your token is valid and has the correct permissions.";
       case ForbiddenException ex -> ex.getMessage() + ". Please verify your token has the required permissions for this operation.";
       case NotFoundException ex -> ex.getMessage() + ". Please verify your token is valid and the requested resource exists.";
       case ResponseErrorException responseErrorException -> responseErrorException.getResponseError().getMessage();
       default -> e.getMessage();
     };
+    return "An error occurred during the tool execution: " + message;
   }
 
 }
