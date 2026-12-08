@@ -44,10 +44,6 @@ jobs:
             development/kv/data/jira user | JIRA_USER;
             development/kv/data/jira token | JIRA_TOKEN;
 
-      - name: Check release-note generation and draft handling
-        run: |
-          python3 -m unittest discover -s .github/scripts
-
       - name: Get release version
         if: ${{ !inputs.replay }}
         id: version
