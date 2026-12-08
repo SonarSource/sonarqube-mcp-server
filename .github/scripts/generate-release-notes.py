@@ -58,6 +58,7 @@ from release_evidence import collect
 ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages"
 ANTHROPIC_API_VERSION = "2023-06-01"
 DEFAULT_MODEL = "claude-sonnet-4-6"
+EDITORIAL_BRIEF = Path(__file__).with_name("release-notes-brief.md").read_text(encoding="utf-8")
 # Adaptive thinking and the final Markdown share this limit.
 MAX_TOKENS = 8192
 ERROR_BODY_PREVIEW_CHARS = 500
@@ -289,7 +290,6 @@ def build_prompt(released_version: str, commits: list[dict[str, str]], jira_tick
 
     return "\n".join([
         f"Write GitHub release notes starting with # SonarQube MCP Server v{short}.",
-        Path(__file__).with_name("release-notes-brief.md").read_text(encoding="utf-8"),
         "Release evidence", "Tagged changes to tool documentation:", evidence["availability"],
         "In-range commit subjects:", commits_text, "Merged product PRs:", evidence["pullRequests"],
         "Jira background:", jira_text, "Release owner context:", environ.get("RELEASE_OWNER_NOTES", ""),
@@ -304,6 +304,7 @@ def call_anthropic(api_key: str, model: str, prompt: str) -> str:
     payload = json.dumps({
         "model": model,
         "max_tokens": MAX_TOKENS,
+        "system": EDITORIAL_BRIEF,
         "messages": [{"role": "user", "content": prompt}],
     }).encode()
     req = urllib.request.Request(
@@ -377,7 +378,7 @@ def main() -> None:
     if args.dry_run:
         if args.out:
             print("Note: --out is ignored in --dry-run mode (prompt is written to stdout).", file=sys.stderr)
-        sys.stdout.write(prompt + "\n")
+        sys.stdout.write(EDITORIAL_BRIEF + "\n\n" + prompt + "\n")
         return
 
     api_key = environ.get("CLAUDE_CODE_API_KEY", "")

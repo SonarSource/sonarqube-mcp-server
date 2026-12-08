@@ -20,6 +20,9 @@ class GeneratorTest(unittest.TestCase):
 
     def test_truncated_markdown_is_rejected(self):
         payload = {"stop_reason": "max_tokens", "content": [{"type": "text", "text": "Partial note"}]}
-        with patch.object(generator.urllib.request, "urlopen", return_value=io.BytesIO(json.dumps(payload).encode())):
+        with patch.object(generator.urllib.request, "urlopen", return_value=io.BytesIO(json.dumps(payload).encode())) as send:
             with self.assertRaisesRegex(RuntimeError, "truncated"):
                 generator.call_anthropic("fixture", "test-model", "evidence")
+        request = json.loads(send.call_args.args[0].data)
+        self.assertIn("at most five user tasks", request["system"])
+        self.assertEqual(request["messages"], [{"role": "user", "content": "evidence"}])
