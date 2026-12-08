@@ -34,9 +34,12 @@ import static org.sonarsource.sonarqube.mcp.harness.SonarQubeMcpTestClient.asser
 
 class ListQualityGatesToolTests {
 
+  private static final Map<String, String> SERVER_ENV = Map.of("SONARQUBE_TOOLSETS", "quality-gates");
+  private static final Map<String, String> CLOUD_ENV = Map.of("SONARQUBE_ORG", "org", "SONARQUBE_TOOLSETS", "quality-gates");
+
   @SonarQubeMcpServerTest
   void it_should_validate_annotations(SonarQubeMcpServerTestHarness harness) {
-    var mcpClient = harness.newClient();
+    var mcpClient = harness.newClient(SERVER_ENV);
 
     var tool = mcpClient.listTools().stream().filter(t -> t.name().equals(ListQualityGatesTool.TOOL_NAME)).findFirst().orElseThrow();
 
@@ -47,6 +50,7 @@ class ListQualityGatesToolTests {
     assertThat(tool.annotations().destructiveHint()).isFalse();
 
     assertThat(tool.outputSchema()).isNull();
+    assertThat(harness.getMockSonarQubeServer().hasReceivedInstalledPluginsRequest()).isFalse();
   }
 
   @Nested
@@ -54,8 +58,7 @@ class ListQualityGatesToolTests {
 
     @SonarQubeMcpServerTest
     void it_should_return_an_error_if_the_request_fails_due_to_token_permission(SonarQubeMcpServerTestHarness harness) {
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(ListQualityGatesTool.TOOL_NAME);
 
@@ -68,8 +71,7 @@ class ListQualityGatesToolTests {
     @SonarQubeMcpServerTest
     void it_should_show_error_when_request_fails(SonarQubeMcpServerTestHarness harness) {
       harness.getMockSonarQubeServer().stubFor(get(QualityGatesApi.LIST_PATH + "?organization=org").willReturn(aResponse().withStatus(HttpStatus.SC_INTERNAL_SERVER_ERROR)));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(ListQualityGatesTool.TOOL_NAME);
 
@@ -81,8 +83,7 @@ class ListQualityGatesToolTests {
       harness.getMockSonarQubeServer().stubFor(get(QualityGatesApi.LIST_PATH + "?organization=org")
         .willReturn(aResponse().withResponseBody(
           Body.fromJsonBytes(generatePayload().getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(ListQualityGatesTool.TOOL_NAME);
 
@@ -166,8 +167,7 @@ class ListQualityGatesToolTests {
       harness.getMockSonarQubeServer().stubFor(get(QualityGatesApi.LIST_PATH + "?organization=org")
         .willReturn(aResponse().withResponseBody(
           Body.fromJsonBytes(cloudPayload.getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(ListQualityGatesTool.TOOL_NAME);
 
@@ -200,7 +200,7 @@ class ListQualityGatesToolTests {
     @SonarQubeMcpServerTest
     void it_should_return_an_error_if_the_request_fails_due_to_token_permission(SonarQubeMcpServerTestHarness harness) {
       harness.getMockSonarQubeServer().stubFor(get(QualityGatesApi.LIST_PATH).willReturn(aResponse().withStatus(HttpStatus.SC_FORBIDDEN)));
-      var mcpClient = harness.newClient();
+      var mcpClient = harness.newClient(SERVER_ENV);
 
       var result = mcpClient.callTool(ListQualityGatesTool.TOOL_NAME);
 
@@ -212,7 +212,7 @@ class ListQualityGatesToolTests {
       harness.getMockSonarQubeServer().stubFor(get(QualityGatesApi.LIST_PATH)
         .willReturn(aResponse().withResponseBody(
           Body.fromJsonBytes(generatePayload().getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient();
+      var mcpClient = harness.newClient(SERVER_ENV);
 
       var result = mcpClient.callTool(ListQualityGatesTool.TOOL_NAME);
 

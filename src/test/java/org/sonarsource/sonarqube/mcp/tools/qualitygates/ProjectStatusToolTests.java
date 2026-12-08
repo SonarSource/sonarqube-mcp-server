@@ -35,9 +35,12 @@ import static org.sonarsource.sonarqube.mcp.harness.SonarQubeMcpTestClient.asser
 
 class ProjectStatusToolTests {
 
+  private static final Map<String, String> SERVER_ENV = Map.of("SONARQUBE_TOOLSETS", "quality-gates");
+  private static final Map<String, String> CLOUD_ENV = Map.of("SONARQUBE_ORG", "org", "SONARQUBE_TOOLSETS", "quality-gates");
+
   @SonarQubeMcpServerTest
   void it_should_validate_annotations(SonarQubeMcpServerTestHarness harness) {
-    var mcpClient = harness.newClient();
+    var mcpClient = harness.newClient(SERVER_ENV);
 
     var tool = mcpClient.listTools().stream().filter(t -> t.name().equals(ProjectStatusTool.TOOL_NAME)).findFirst().orElseThrow();
 
@@ -55,8 +58,7 @@ class ProjectStatusToolTests {
 
     @SonarQubeMcpServerTest
     void it_should_return_an_error_if_the_request_fails_due_to_token_permission(SonarQubeMcpServerTestHarness harness) {
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(
         ProjectStatusTool.TOOL_NAME,
@@ -70,8 +72,7 @@ class ProjectStatusToolTests {
 
     @SonarQubeMcpServerTest
     void it_should_show_error_when_no_parameter_is_provided(SonarQubeMcpServerTestHarness harness) {
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(ProjectStatusTool.TOOL_NAME);
 
@@ -80,8 +81,7 @@ class ProjectStatusToolTests {
 
     @SonarQubeMcpServerTest
     void it_should_show_error_when_project_id_and_pull_request_are_provided(SonarQubeMcpServerTestHarness harness) {
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(
         ProjectStatusTool.TOOL_NAME,
@@ -92,8 +92,7 @@ class ProjectStatusToolTests {
 
     @SonarQubeMcpServerTest
     void it_should_show_error_when_project_id_and_branch_are_provided(SonarQubeMcpServerTestHarness harness) {
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(
         ProjectStatusTool.TOOL_NAME,
@@ -104,8 +103,7 @@ class ProjectStatusToolTests {
 
     @SonarQubeMcpServerTest
     void it_should_show_error_when_branch_and_pull_request_are_provided(SonarQubeMcpServerTestHarness harness) {
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(
         ProjectStatusTool.TOOL_NAME,
@@ -122,8 +120,7 @@ class ProjectStatusToolTests {
     void it_should_show_error_when_request_fails(SonarQubeMcpServerTestHarness harness) {
       harness.getMockSonarQubeServer()
         .stubFor(get(QualityGatesApi.PROJECT_STATUS_PATH + "?analysisId=12345").willReturn(aResponse().withStatus(HttpStatus.SC_INTERNAL_SERVER_ERROR)));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(
         ProjectStatusTool.TOOL_NAME,
@@ -137,8 +134,7 @@ class ProjectStatusToolTests {
       harness.getMockSonarQubeServer().stubFor(get(QualityGatesApi.PROJECT_STATUS_PATH + "?projectKey=pkey")
         .willReturn(aResponse().withResponseBody(
           Body.fromJsonBytes(generatePayload().getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(
         ProjectStatusTool.TOOL_NAME,
@@ -190,8 +186,7 @@ class ProjectStatusToolTests {
       harness.getMockSonarQubeServer().stubFor(get(QualityGatesApi.PROJECT_STATUS_PATH + "?branch=" + urlEncode("develop") + "&projectKey=pkey")
         .willReturn(aResponse().withResponseBody(
           Body.fromJsonBytes(generatePayload().getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(
         ProjectStatusTool.TOOL_NAME,
@@ -243,8 +238,7 @@ class ProjectStatusToolTests {
       harness.getMockSonarQubeServer().stubFor(get(QualityGatesApi.PROJECT_STATUS_PATH + "?analysisId=id")
         .willReturn(aResponse().withResponseBody(
           Body.fromJsonBytes(generatePayload().getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(
         ProjectStatusTool.TOOL_NAME,
@@ -296,8 +290,7 @@ class ProjectStatusToolTests {
       harness.getMockSonarQubeServer().stubFor(get(QualityGatesApi.PROJECT_STATUS_PATH + "?projectId=" + urlEncode("AU-Tpxb--iU5OvuD2FLy"))
         .willReturn(aResponse().withResponseBody(
           Body.fromJsonBytes(generatePayload().getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(
         ProjectStatusTool.TOOL_NAME,
@@ -349,8 +342,7 @@ class ProjectStatusToolTests {
       harness.getMockSonarQubeServer().stubFor(get(QualityGatesApi.PROJECT_STATUS_PATH + "?projectKey=pkey&pullRequest=5461")
         .willReturn(aResponse().withResponseBody(
           Body.fromJsonBytes(generatePayload().getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient(Map.of(
-        "SONARQUBE_ORG", "org"));
+      var mcpClient = harness.newClient(CLOUD_ENV);
 
       var result = mcpClient.callTool(
         ProjectStatusTool.TOOL_NAME,
@@ -404,7 +396,7 @@ class ProjectStatusToolTests {
     @SonarQubeMcpServerTest
     void it_should_return_an_error_if_the_request_fails_due_to_token_permission(SonarQubeMcpServerTestHarness harness) {
       harness.getMockSonarQubeServer().stubFor(get(QualityGatesApi.PROJECT_STATUS_PATH + "?projectKey=pkey").willReturn(aResponse().withStatus(HttpStatus.SC_FORBIDDEN)));
-      var mcpClient = harness.newClient();
+      var mcpClient = harness.newClient(SERVER_ENV);
 
       var result = mcpClient.callTool(
         ProjectStatusTool.TOOL_NAME,
@@ -418,7 +410,7 @@ class ProjectStatusToolTests {
       harness.getMockSonarQubeServer().stubFor(get(QualityGatesApi.PROJECT_STATUS_PATH + "?projectKey=pkey")
         .willReturn(aResponse().withResponseBody(
           Body.fromJsonBytes(generatePayload().getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient();
+      var mcpClient = harness.newClient(SERVER_ENV);
 
       var result = mcpClient.callTool(
         ProjectStatusTool.TOOL_NAME,
@@ -470,7 +462,7 @@ class ProjectStatusToolTests {
       harness.getMockSonarQubeServer().stubFor(get(QualityGatesApi.PROJECT_STATUS_PATH + "?analysisId=id")
         .willReturn(aResponse().withResponseBody(
           Body.fromJsonBytes(generatePayload().getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient();
+      var mcpClient = harness.newClient(SERVER_ENV);
 
       var result = mcpClient.callTool(
         ProjectStatusTool.TOOL_NAME,
@@ -522,7 +514,7 @@ class ProjectStatusToolTests {
       harness.getMockSonarQubeServer().stubFor(get(QualityGatesApi.PROJECT_STATUS_PATH + "?projectKey=pkey&pullRequest=5461")
         .willReturn(aResponse().withResponseBody(
           Body.fromJsonBytes(generatePayload().getBytes(StandardCharsets.UTF_8)))));
-      var mcpClient = harness.newClient();
+      var mcpClient = harness.newClient(SERVER_ENV);
 
       var result = mcpClient.callTool(
         ProjectStatusTool.TOOL_NAME,
