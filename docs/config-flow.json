@@ -31,6 +31,16 @@
       "tokenDocsUrl": "https://docs.sonarsource.com/sonarqube-cloud/managing-your-account/managing-tokens/"
     },
     {
+      "id": "cloud-au",
+      "label": "SonarQube Cloud AU",
+      "fields": [
+        { "id": "org", "envVar": "SONARQUBE_ORG", "label": "Organization key", "placeholder": "my-organization", "required": true },
+        { "id": "token", "envVar": "SONARQUBE_TOKEN", "label": "User token", "required": true, "secret": true, "placeholder": "sqp_xxxxxxxxxxxxxxxxxxx" }
+      ],
+      "implicitEnv": { "SONARQUBE_URL": "https://sonarqube.au" },
+      "tokenDocsUrl": "https://docs.sonarsource.com/sonarqube-cloud/managing-your-account/managing-tokens/"
+    },
+    {
       "id": "server",
       "label": "SonarQube Server",
       "fields": [
@@ -49,15 +59,15 @@
       "valueDelivery": "env",
       "dockerMode": "interactive",
       "features": ["workspace-mount", "cag", "vortex", "debug", "certs", "project-key", "toolsets", "read-only"],
-      "availableFor": ["cloud", "cloud-us", "server"]
+      "availableFor": ["cloud", "cloud-us", "cloud-au", "server"]
     },
     {
       "id": "sqc",
       "label": "SonarQube Cloud-hosted",
       "description": "Connect directly to the Sonar-hosted SonarQube Cloud server via HTTP.",
       "valueDelivery": "headers",
-      "availableFor": ["cloud", "cloud-us"],
-      "urls": { "cloud": "https://api.sonarcloud.io/mcp", "cloud-us": "https://api.sonarqube.us/mcp" },
+      "availableFor": ["cloud", "cloud-us", "cloud-au"],
+      "urls": { "cloud": "https://api.sonarcloud.io/mcp", "cloud-us": "https://api.sonarqube.us/mcp", "cloud-au": "https://api.sonarqube.au/mcp" },
       "features": ["toolsets", "read-only"],
       "authentication": {
         "default": "oauth",
@@ -74,7 +84,7 @@
       "id": "http",
       "label": "Remote server (HTTP)",
       "description": "Connect to an MCP server running remotely via HTTP. Best for teams.",
-      "availableFor": ["cloud", "cloud-us", "server"],
+      "availableFor": ["cloud", "cloud-us", "cloud-au", "server"],
       "modes": {
         "client": {
           "label": "Configure client settings",
@@ -101,7 +111,7 @@
       "id": "https",
       "label": "Remote server (HTTPS)",
       "description": "Connect via TLS. Requires a keystore configured on the server.",
-      "availableFor": ["cloud", "cloud-us", "server"],
+      "availableFor": ["cloud", "cloud-us", "cloud-au", "server"],
       "modes": {
         "client": {
           "label": "Configure client settings",
