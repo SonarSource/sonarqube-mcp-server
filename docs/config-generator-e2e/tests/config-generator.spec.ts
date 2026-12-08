@@ -134,6 +134,7 @@ test.describe('config-generator.html', () => {
   const hostedRegions = [
     { id: 'cloud', url: 'https://api.sonarcloud.io/mcp' },
     { id: 'cloud-us', url: 'https://api.sonarqube.us/mcp' },
+    { id: 'cloud-au', url: 'https://api.sonarqube.au/mcp' },
   ];
 
   function expectHostedOutput(client: string, output: string, url: string, headers: Record<string, string> = {}) {
@@ -289,9 +290,10 @@ test.describe('config-generator.html', () => {
     await expect(page.locator('#codeOutput')).toContainText('HTTP is not supported by the SonarQube Zed Extension.');
   });
 
-  test('hosted OAuth: shared link and copied config survive refresh without credentials or org', async ({ page, context }) => {
+  for (const region of hostedRegions.filter(r => r.id !== 'cloud')) {
+  test('hosted OAuth: shared link and copied config survive refresh without credentials or org (' + region.id + ')', async ({ page, context }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-    await page.goto('/config-generator.html?agent=cursor&env=cloud-us&transport=sqc&auth=oauth&org=ignored-org&token=ignored-token&readonly=1');
+    await page.goto('/config-generator.html?agent=cursor&env=' + region.id + '&transport=sqc&auth=oauth&org=ignored-org&token=ignored-token&readonly=1');
     await expect(page.locator('#hostedAuth')).toHaveValue('oauth');
     await expect(page.locator('#token')).toHaveValue('');
     await expect(page).toHaveURL(/auth=oauth/);
@@ -302,14 +304,30 @@ test.describe('config-generator.html', () => {
     await expect(page.locator('#opt-readonly')).toBeChecked();
     await page.evaluate(() => document.getElementById('feedbackFab')?.remove());
     await page.locator('#copyBtn').click();
-    expectHostedOutput('cursor', await page.evaluate(() => navigator.clipboard.readText()), 'https://api.sonarqube.us/mcp', { SONARQUBE_READ_ONLY: 'true' });
+    expectHostedOutput('cursor', await page.evaluate(() => navigator.clipboard.readText()), region.url, { SONARQUBE_READ_ONLY: 'true' });
     await page.locator('#copyLinkBtn').click();
     const shared = new URL(await page.evaluate(() => navigator.clipboard.readText()));
     expect(shared.searchParams.get('auth')).toBe('oauth');
-    expect(shared.searchParams.get('env')).toBe('cloud-us');
+    expect(shared.searchParams.get('env')).toBe(region.id);
     expect(shared.searchParams.has('org')).toBe(false);
     expect(shared.searchParams.has('token')).toBe(false);
   });
+  }
+
+  for (const region of [
+    { id: 'cloud-us', url: 'https://sonarqube.us' },
+    { id: 'cloud-au', url: 'https://sonarqube.au' },
+  ]) {
+    test('stdio + ' + region.id + ': output sets SONARQUBE_URL to the regional URL', async ({ page }) => {
+      await selectCursor(page);
+      await page.locator('#envControl .segment-btn[data-value="' + region.id + '"]').click();
+      await page.locator('#card-stdio').click();
+      const out = (await page.locator('#codeOutput').textContent()) || '';
+      expect(out).toContain('SONARQUBE_URL');
+      expect(out).toContain(region.url);
+      expect(out).toContain('SONARQUBE_ORG');
+    });
+  }
 
   test('rebase: architecture is opt-in and unavailable on the hosted server', async ({ page }) => {
     await selectCursor(page);
