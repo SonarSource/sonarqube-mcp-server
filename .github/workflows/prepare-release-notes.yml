@@ -19,7 +19,10 @@ on:
 
 jobs:
   prepare-release-notes:
-    name: Generate notes and create draft release
+    name: Prepare release notes
+    concurrency:
+      group: prepare-notes-${{ inputs.branch }}-${{ inputs.replay }}
+      cancel-in-progress: false
     runs-on: sonar-xs
     permissions:
       id-token: write # required for Vault OIDC auth
@@ -41,7 +44,7 @@ jobs:
             development/kv/data/jira user | JIRA_USER;
             development/kv/data/jira token | JIRA_TOKEN;
 
-      - name: Check release-note generation
+      - name: Check release-note generation and draft handling
         run: |
           python3 -m unittest discover -s .github/scripts
 
@@ -55,21 +58,6 @@ jobs:
           VERSION="${PARTS[0]}.${PARTS[1]}.${PARTS[2]}"
           echo "release-version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "Resolved release version: $VERSION"
-
-      - name: Delete stale draft release if any
-        if: ${{ !inputs.replay }}
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ steps.version.outputs.release-version }}
-        run: |
-          echo "Looking for an existing draft release tagged '$VERSION'..."
-          IS_DRAFT=$(gh release view "$VERSION" --json isDraft -q '.isDraft' 2>/dev/null || echo "missing")
-          if [ "$IS_DRAFT" = "true" ]; then
-            echo "Deleting stale draft release '$VERSION'..."
-            gh release delete "$VERSION" --yes
-          else
-            echo "No stale draft to delete."
-          fi
 
       - name: Generate release notes
         id: generate
@@ -98,38 +86,42 @@ jobs:
           echo "::warning::Release notes generation failed; writing a placeholder so the draft can still be created."
           echo "Release notes pending. Generation failed — please write them manually before running full-release.yml." > release-notes.md
 
-      - name: Create draft GitHub release
+      - name: Open or keep the draft GitHub release
         if: ${{ !inputs.replay }}
         id: create-draft
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.version.outputs.release-version }}
           BRANCH: ${{ inputs.branch }}
-        run: |
-          echo "Creating draft release: tag='$VERSION' title='$VERSION' target='$BRANCH'"
-          URL=$(gh release create "$VERSION" \
-            --target "$BRANCH" \
-            --title "$VERSION" \
-            --notes-file release-notes.md \
-            --draft)
-          echo "draft-url=$URL" >> "$GITHUB_OUTPUT"
+          GH_REPO: ${{ github.repository }}
+        run: bash .github/scripts/release-draft.sh prepare
 
       - name: Summarize for operator
-        if: ${{ !inputs.replay }}
+        if: ${{ !cancelled() && (inputs.replay || steps.create-draft.outcome == 'success') }}
         env:
+          REPLAY: ${{ inputs.replay }}
           DRAFT_URL: ${{ steps.create-draft.outputs.draft-url }}
           VERSION: ${{ steps.version.outputs.release-version }}
           GENERATE_OUTCOME: ${{ steps.generate.outcome }}
         run: |
           {
-            echo "### Draft release prepared"
-            echo ""
-            echo "- Version: \`$VERSION\`"
-            echo "- Draft URL: $DRAFT_URL"
-            if [[ -f "$RUNNER_TEMP/release-notes-review.md" ]]; then cat "$RUNNER_TEMP/release-notes-review.md"; fi
+            if [[ "$REPLAY" = true ]]; then
+              echo "### Historical replay · Sonnet 4.6 and 5.5"
+              echo "Compare both Markdown files in the release-notes artifact."
+            else
+              echo "### Draft release $VERSION"
+              echo "[Review the draft]($DRAFT_URL) · Fresh candidate in the release-notes artifact."
+            fi
+            if [[ -f "$RUNNER_TEMP/release-notes-review.md" ]]; then
+              cat "$RUNNER_TEMP/release-notes-review.md"
+            fi
             echo "- Notes generation: \`$GENERATE_OUTCOME\`"
             echo ""
-            echo "Review and edit the notes on GitHub, then run **Full release** (\`full-release.yml\`) to publish."
+            echo "What would a user try? Is it available to them in this release? Which bullet can we delete?"
+            echo ""
+            if [[ "$REPLAY" != true ]]; then
+              echo "Review and edit the draft, then confirm the notes when starting Full release."
+            fi
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload generated notes
