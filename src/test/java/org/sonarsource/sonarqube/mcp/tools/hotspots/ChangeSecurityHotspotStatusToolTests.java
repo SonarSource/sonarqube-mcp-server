@@ -22,6 +22,7 @@ import org.junit.jupiter.api.Nested;
 import org.sonarsource.sonarqube.mcp.harness.ReceivedRequest;
 import org.sonarsource.sonarqube.mcp.harness.SonarQubeMcpServerTest;
 import org.sonarsource.sonarqube.mcp.harness.SonarQubeMcpServerTestHarness;
+import org.sonarsource.sonarqube.mcp.serverapi.hotspots.HotspotsApi;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.ok;
@@ -94,6 +95,16 @@ class ChangeSecurityHotspotStatusToolTests {
       assertThat(result).isEqualTo(McpSchema.CallToolResult.builder().isError(true)
         .addTextContent("An error occurred during the tool execution: SonarQube answered with Forbidden. Please verify your token has the required permissions for this operation.")
         .build());
+    }
+
+    @SonarQubeMcpServerTest
+    void it_should_return_fallback_message_when_api_returns_not_found(SonarQubeMcpServerTestHarness harness) {
+      assertFallbackWhenApiIsUnavailable(harness, 404, Map.of("SONARQUBE_ORG", "org"));
+    }
+
+    @SonarQubeMcpServerTest
+    void it_should_return_fallback_message_when_api_returns_gone(SonarQubeMcpServerTestHarness harness) {
+      assertFallbackWhenApiIsUnavailable(harness, 410, Map.of("SONARQUBE_ORG", "org"));
     }
 
     @SonarQubeMcpServerTest
@@ -172,6 +183,29 @@ class ChangeSecurityHotspotStatusToolTests {
   class WithSonarQubeServer {
 
     @SonarQubeMcpServerTest
+    void it_should_return_fallback_message_when_api_returns_not_found(SonarQubeMcpServerTestHarness harness) {
+      assertFallbackWhenApiIsUnavailable(harness, 404, Map.of());
+    }
+
+    @SonarQubeMcpServerTest
+    void it_should_return_fallback_message_when_api_returns_gone(SonarQubeMcpServerTestHarness harness) {
+      assertFallbackWhenApiIsUnavailable(harness, 410, Map.of());
+    }
+
+    @SonarQubeMcpServerTest
+    void it_should_propagate_client_error_unchanged(SonarQubeMcpServerTestHarness harness) {
+      harness.getMockSonarQubeServer().stubFor(post(HotspotsApi.CHANGE_STATUS_PATH).willReturn(aResponse().withStatus(400)));
+      var mcpClient = harness.newClient();
+
+      var result = mcpClient.callTool(ChangeSecurityHotspotStatusTool.TOOL_NAME,
+        Map.of(ChangeSecurityHotspotStatusTool.HOTSPOT_KEY_PROPERTY, "AXJMFm6ERa2AinNL_0fP", ChangeSecurityHotspotStatusTool.STATUS_PROPERTY, "TO_REVIEW"));
+
+      assertThat(result.isError()).isTrue();
+      assertThat(result.content()).singleElement().isInstanceOfSatisfying(McpSchema.TextContent.class,
+        content -> assertThat(content.text()).contains("An error occurred during the tool execution: Error 400"));
+    }
+
+    @SonarQubeMcpServerTest
     void it_should_change_status_to_reviewed_with_acknowledged_resolution(SonarQubeMcpServerTestHarness harness) {
       harness.getMockSonarQubeServer().stubFor(post("/api/hotspots/change_status").willReturn(ok()));
       var mcpClient = harness.newClient();
@@ -195,6 +229,14 @@ class ChangeSecurityHotspotStatusToolTests {
       assertThat(harness.getMockSonarQubeServer().getReceivedRequests())
         .contains(new ReceivedRequest("Bearer token", "hotspot=AXJMFm6ERa2AinNL_0fP&status=REVIEWED&resolution=ACKNOWLEDGED&comment=Accepted+as+acceptable+risk"));
     }
+  }
+
+  private static void assertFallbackWhenApiIsUnavailable(SonarQubeMcpServerTestHarness harness, int statusCode, Map<String, String> env) {
+    harness.getMockSonarQubeServer().stubFor(post(HotspotsApi.CHANGE_STATUS_PATH).willReturn(aResponse().withStatus(statusCode)));
+    var result = harness.newClient(env).callTool(ChangeSecurityHotspotStatusTool.TOOL_NAME,
+      Map.of(ChangeSecurityHotspotStatusTool.HOTSPOT_KEY_PROPERTY, "AXJMFm6ERa2AinNL_0fP", ChangeSecurityHotspotStatusTool.STATUS_PROPERTY, "TO_REVIEW"));
+    assertThat(result).isEqualTo(McpSchema.CallToolResult.builder().isError(true).addTextContent("Security Hotspots are no longer available on this server, use the issue tools").build());
+    assertThat(harness.getMockSonarQubeServer().countRequestsContaining(HotspotsApi.CHANGE_STATUS_PATH)).isEqualTo(1);
   }
 
 }

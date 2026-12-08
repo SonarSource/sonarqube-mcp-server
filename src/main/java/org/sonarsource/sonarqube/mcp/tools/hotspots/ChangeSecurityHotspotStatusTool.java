@@ -77,7 +77,7 @@ public class ChangeSecurityHotspotStatusTool extends Tool {
     }
 
     serverApiProvider.get().hotspotsApi().changeStatus(hotspotKey, status, resolution, comment);
-    
+
     var message = "The Security Hotspot status was successfully changed.";
     var response = new ChangeSecurityHotspotStatusToolResponse(true, message, hotspotKey, status, resolution);
     return Tool.Result.success(response);

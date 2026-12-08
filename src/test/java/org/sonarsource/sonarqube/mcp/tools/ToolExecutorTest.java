@@ -17,6 +17,7 @@
 package org.sonarsource.sonarqube.mcp.tools;
 
 import io.modelcontextprotocol.spec.McpSchema;
+import java.net.HttpURLConnection;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -37,11 +38,13 @@ import org.sonarsource.sonarqube.mcp.serverapi.ServerApi;
 import org.sonarsource.sonarqube.mcp.serverapi.ServerApiHelper;
 import org.sonarsource.sonarqube.mcp.serverapi.organizations.OrganizationsApi;
 import org.sonarsource.sonarqube.mcp.serverapi.users.UsersApi;
+import org.sonarsource.sonarqube.mcp.serverapi.exception.ClientErrorException;
 import org.sonarsource.sonarqube.mcp.serverapi.exception.ForbiddenException;
 import org.sonarsource.sonarqube.mcp.serverapi.exception.NotFoundException;
 import org.sonarsource.sonarqube.mcp.serverapi.exception.ServerApiException;
 import org.sonarsource.sonarqube.mcp.serverapi.exception.ServerInternalErrorException;
 import org.sonarsource.sonarqube.mcp.serverapi.exception.UnauthorizedException;
+import org.sonarsource.sonarqube.mcp.serverapi.hotspots.HotspotsNotAvailableException;
 import org.sonarsource.sonarqube.mcp.analytics.ToolInvocationResult;
 import org.sonarsource.sonarqube.mcp.client.McpClientManager;
 import org.sonarsource.sonarqube.mcp.slcore.BackendService;
@@ -218,6 +221,8 @@ class ToolExecutorTest {
       Arguments.of(new UnauthorizedException("msg"), "unauthorized"),
       Arguments.of(new ForbiddenException("msg"), "forbidden"),
       Arguments.of(new NotFoundException("msg"), "not_found"),
+      Arguments.of(new HotspotsNotAvailableException(new NotFoundException("msg")), "not_found"),
+      Arguments.of(new HotspotsNotAvailableException(new ClientErrorException(HttpURLConnection.HTTP_GONE, "msg")), "not_found"),
       Arguments.of(new ServerInternalErrorException("msg"), "server_error"),
       Arguments.of(new ServerApiException("msg"), "server_api_error"),
       Arguments.of(new MissingRequiredArgumentException("param"), "missing_argument"),
@@ -244,6 +249,7 @@ class ToolExecutorTest {
     }, McpSchema.CallToolRequest.builder("tool_name").arguments(Map.of()).build());
 
     verify(analyticsService, timeout(2000)).notifyToolInvoked(resultCaptor.capture());
+    assertThat(resultCaptor.getValue().isSuccessful()).isFalse();
     assertThat(resultCaptor.getValue().errorType()).isEqualTo(expectedErrorType);
   }
 

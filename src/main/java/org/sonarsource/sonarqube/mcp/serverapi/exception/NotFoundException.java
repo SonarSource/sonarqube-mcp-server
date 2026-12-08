@@ -16,11 +16,25 @@
  */
 package org.sonarsource.sonarqube.mcp.serverapi.exception;
 
+import jakarta.annotation.Nullable;
 
 public class NotFoundException extends ServerApiException {
 
+  @Nullable
+  private final String responseBody;
+
   public NotFoundException(String msg) {
+    this(msg, null);
+  }
+
+  public NotFoundException(String msg, @Nullable String responseBody) {
     super(msg);
+    this.responseBody = responseBody;
+  }
+
+  @Nullable
+  public String responseBody() {
+    return responseBody;
   }
 
 }
