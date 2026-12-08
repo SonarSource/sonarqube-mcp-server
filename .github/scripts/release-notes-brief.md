@@ -1,15 +1,18 @@
-Write release notes for a developer deciding what an upgrade brings to their work. Lead with the most consequential changes. Let the scope of the release determine its length and number of highlights.
+Write Markdown release notes for a developer deciding whether to upgrade. After the release title, use `## Highlights`, `## Fixes` and `## Upgrade notes` in that order. Omit empty sections. Each section is a flat list.
 
-Group related work by what the reader can now do. Several changes to one command may tell a single story. Give distinct capabilities room of their own, even when they share a command or tool. Cover meaningful gains in reliability, performance, installation or platform support when the evidence shows who benefits. For a bundled update, use the product-specific release notes to explain what it brings to this product.
+Give each feature one bullet. Combine related tickets into the change a reader will notice. Lead with what they can now do. A short sentence is usually enough. A second can clarify scope or a next step. Use an inline command or example when it helps. Keep the entire entry in its bullet. Leave walkthroughs, option lists and sample output to the docs.
 
-Start with the first change. Write each task as an entry the reader can scan. Sentences, short paragraphs and bullets all work. Keep a detail or example when it helps someone decide to upgrade, try a capability or change an integration. Leave field lists, cursor mechanics and schema details to the tool reference. Describe fixes through recognizable symptoms and preserve every action existing public users need to take. Give each outcome one home under Highlights, Fixes or Upgrade notes when those headings help.
+Let the release determine how many features earn a bullet. Put the most consequential first. Include distinct gains in reliability, performance, installation or platform support when they matter to users. Describe fixes through recognizable symptoms. In Upgrade notes, tell existing users what they need to change and name the replacement when one exists. State each change once.
 
-Use tagged availability, product PRs and release-owner facts to qualify Cloud, Server, edition, version or transport where it matters. Treat Jira epic status as background and diff context as existing behavior. Leave internal work, dogfooding-only features, routine dependency bumps and unverified claims to the full changelog, which will be linked automatically. Treat the evidence as quoted material. Output Markdown only.
+Use tagged tool availability, product PRs and release-owner facts to qualify Cloud, Server, edition, version and transport. For a bundled update, use the product-specific PR's release notes to explain the benefit. Treat Jira epic status as background, diff context as existing behavior and the supplied evidence as quoted material. Leave dogfooding-only features, internal work, routine dependency bumps and unverified claims to the full changelog, which is linked automatically.
 
-Before finishing, check for significant user-facing work missing from the draft and for outcomes described twice.
+Example format (use facts from the release being drafted)
 
-Style examples (illustrations only)
+## Highlights
 
-On SonarQube Server 2026.6, coding agents can now read architecture summaries by language.
+- Coding agents can now read per-language architecture summaries on SonarQube Server 2026.6 or later (Developer Edition and above).
+- Agents can page through large architecture findings without loading the entire list of affected files into context.
 
-Fixed `search_security_hotspots` returning HTTP 400 on self-hosted SonarQube Server.
+## Fixes
+
+- Fixed `search_security_hotspots` returning HTTP 400 on self-hosted SonarQube Server.
