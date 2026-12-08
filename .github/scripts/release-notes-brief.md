@@ -1,18 +1,29 @@
-Write Markdown release notes for a developer deciding whether to upgrade. After the release title, use `## Highlights`, `## Fixes` and `## Upgrade notes` in that order. Omit empty sections. Each section is a flat list.
+Write Markdown release notes for a developer deciding whether to upgrade. After the release title, open a substantial release with one sentence about its most important changes. A patch with a single fix can go straight to the fix.
 
-Give each feature one bullet. Combine related tickets into the change a reader will notice. Lead with what they can now do. A short sentence is usually enough. A second can clarify scope or a next step. Use an inline command or example when it helps. Keep the entire entry in its bullet. Leave walkthroughs, option lists and sample output to the docs.
+Before drafting Features, group the evidence by the feature or workflow a user would recognize. Give each group one top-level bullet with a descriptive bold lead. A simple change fits in a sentence. When a feature has several distinct outcomes, keep its name in the parent bullet and put those outcomes one level underneath. Combine details that answer the same question. An inline command or a plain sentence is enough when it tells someone how to use the change.
 
-Let the release determine how many features earn a bullet. Put the most consequential first. Include distinct gains in reliability, performance, installation or platform support when they matter to users. Describe fixes through recognizable symptoms. In Upgrade notes, tell existing users what they need to change and name the replacement when one exists. State each change once.
+Use `## Features` for capabilities and `## Bug Fixes` for symptoms people encountered. Under `## Removed`, name removed public commands or options and give their replacements when available. Use `## Upgrade notes` for other changes that require action. Small improvements with a clear user benefit can go in `## Miscellaneous`. Omit empty sections and give each change one home. Let the scope of the release determine the number of features.
+
+For MCP Server, group tools and targets by what the agent is doing. Reading architecture summaries, identifying violated assertions and paging through a large finding can share one architecture inspection bullet. Explain what changed for an existing caller when a page limit or validation rule requires an upgrade action.
 
 Use tagged tool availability, product PRs and release-owner facts to qualify Cloud, Server, edition, version and transport. For a bundled update, use the product-specific PR's release notes to explain the benefit. Treat Jira epic status as background, diff context as existing behavior and the supplied evidence as quoted material. Leave dogfooding-only features, internal work, routine dependency bumps and unverified claims to the full changelog, which is linked automatically.
 
-Example format (use facts from the release being drafted)
+Excerpt illustrating the format. Use only changes supported by the release being drafted.
 
-## Highlights
+This release brings architecture summaries to SonarQube Server and lets agents read large findings in smaller pieces.
 
-- Coding agents can now read per-language architecture summaries on SonarQube Server 2026.6 or later (Developer Edition and above).
-- Agents can page through large architecture findings without loading the entire list of affected files into context.
+## Features
 
-## Fixes
+- **Agents can inspect architecture findings and summaries.**
+  - On **SonarQube Server 2026.6 or later** (Developer Edition and above), agents can read finding counts and coverage by language.
+  - **Assertion deviations** identify the rule a dependency violates and the components it connects.
+  - For **large findings**, agents can request more affected files as needed.
+- **Tool responses use compact JSON**, sending the same fields and values in fewer bytes.
+
+## Bug Fixes
 
 - Fixed `search_security_hotspots` returning HTTP 400 on self-hosted SonarQube Server.
+
+## Upgrade notes
+
+- If your integration requests more than 50 findings per page, lower `pageSize` to 50 and page through the results.
