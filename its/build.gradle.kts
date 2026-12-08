@@ -8,7 +8,7 @@ plugins {
     java
 }
 
-// This subproject contains only integration tests and should not contribute to the SBOM
+// This subproject contains only tests and should not contribute to the SBOM
 tasks.named("cyclonedxDirectBom") { enabled = false }
 
 tasks.named("check") {
@@ -112,7 +112,7 @@ val cagArch = when (System.getProperty("os.arch")) {
 }
 
 val downloadCagBinary = tasks.register("downloadCagBinary") {
-    description = "Downloads the sonar-context-augmentation Alpine binary for integration tests"
+    description = "Downloads the sonar-context-augmentation Alpine binary for tests"
     group = "verification"
 
     val outputDir = layout.buildDirectory.dir("cag-binary")
@@ -169,8 +169,8 @@ tasks.test {
     enabled = false
 }
 
-fun Test.configureIntegrationTests() {
-    doNotTrackState("Integration tests depend on live staging services")
+fun Test.configurePackagedMcpTests() {
+    doNotTrackState("These tests depend on external services")
 
     testClassesDirs = sourceSets["test"].output.classesDirs
     classpath = sourceSets["test"].runtimeClasspath
@@ -198,20 +198,25 @@ fun Test.configureIntegrationTests() {
     }
 }
 
-val serverTestClasses = listOf("**/Server*ITest.class")
-
-tasks.register<Test>("integrationTest") {
-    description = "Runs the Cloud, transport, and proxy integration tests"
+tasks.register<Test>("cloudE2ETests") {
+    description = "Runs E2E tests against SonarQube Cloud staging"
     group = "verification"
-    configureIntegrationTests()
-    exclude(serverTestClasses)
+    configurePackagedMcpTests()
+    include("**/Staging*ITest.class")
 }
 
-tasks.register<Test>("serverIntegrationTest") {
-    description = "Runs integration tests against a disposable SonarQube instance"
+tasks.register<Test>("transportTests") {
+    description = "Runs the transport and proxy container tests"
     group = "verification"
-    configureIntegrationTests()
-    include(serverTestClasses)
+    configurePackagedMcpTests()
+    include("**/StdioTransportITest.class", "**/HttpTransportITest.class", "**/ProxiedServerITest.class")
+}
+
+tasks.register<Test>("serverE2ETests") {
+    description = "Runs E2E tests against a disposable SonarQube Server instance"
+    group = "verification"
+    configurePackagedMcpTests()
+    include("**/Server*ITest.class")
     val selectedServer = providers.gradleProperty("serverItVersion").orNull
     if (selectedServer == null) {
         inputs.files(serverDistribution)
@@ -233,7 +238,7 @@ tasks.register<Test>("serverIntegrationTest") {
     doFirst {
         if (selectedServer != null) {
             check(selectedServer == "2025.1.0.102418" || selectedServer == "DEV") {
-                "Server integration tests support 2025.1.0.102418 and DEV"
+                "Server E2E tests support 2025.1.0.102418 and DEV"
             }
             systemProperty("sonarqube.it.serverVersion", selectedServer)
             systemProperty("sonarqube.it.orchestratorConfig", providers.environmentVariable("MCP_SERVER_IT_ORCHESTRATOR_CONFIG").get())
