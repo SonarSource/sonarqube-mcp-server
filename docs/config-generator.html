@@ -789,7 +789,7 @@
   function syncSqcUrl() {
     const sqcTransport = flow.transports.find(t => t.id === 'sqc');
     if (!sqcTransport || !sqcTransport.urls) return;
-    const region = state.env === 'cloud-us' ? 'cloud-us' : 'cloud';
+    const region = sqcTransport.urls[state.env] ? state.env : 'cloud';
     state.sqcRegion = region;
     document.getElementById('sqcUrl').value = sqcTransport.urls[region] || sqcTransport.urls['cloud'];
   }
