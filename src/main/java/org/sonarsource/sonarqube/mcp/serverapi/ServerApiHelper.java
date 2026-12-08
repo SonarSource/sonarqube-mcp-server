@@ -259,7 +259,7 @@ public class ServerApiHelper {
         return new ForbiddenException(jsonError != null ? jsonError : "Forbidden");
       }
       if (failedResponse.code() == HttpURLConnection.HTTP_NOT_FOUND) {
-        return new NotFoundException(formatHttpFailedResponse(failedResponse, null));
+        return new NotFoundException(formatHttpFailedResponse(failedResponse, null), responseBody);
       }
       if (failedResponse.code() >= HttpURLConnection.HTTP_INTERNAL_ERROR) {
         return new ServerInternalErrorException(formatHttpFailedResponse(failedResponse, null));

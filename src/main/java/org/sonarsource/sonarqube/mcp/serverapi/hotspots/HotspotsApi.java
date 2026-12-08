@@ -17,10 +17,13 @@
 package org.sonarsource.sonarqube.mcp.serverapi.hotspots;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonParseException;
+import com.google.gson.JsonParser;
 import jakarta.annotation.Nullable;
 import java.net.HttpURLConnection;
 import java.util.List;
 import java.util.function.Supplier;
+import org.apache.commons.lang3.Strings;
 import org.sonarsource.sonarqube.mcp.http.HttpClient;
 import org.sonarsource.sonarqube.mcp.serverapi.ServerApiHelper;
 import org.sonarsource.sonarqube.mcp.serverapi.UrlBuilder;
@@ -92,12 +95,43 @@ public class HotspotsApi {
     try {
       return request.get();
     } catch (NotFoundException e) {
-      throw new HotspotsNotAvailableException(e);
+      if (isMissingEndpointResponse(e.responseBody())) {
+        throw new HotspotsNotAvailableException(e);
+      }
+      throw e;
     } catch (ClientErrorException e) {
       if (e.status() == HttpURLConnection.HTTP_GONE) {
         throw new HotspotsNotAvailableException(e);
       }
       throw e;
+    }
+  }
+
+  private static boolean isMissingEndpointResponse(@Nullable String responseBody) {
+    if (responseBody == null || responseBody.isBlank()) {
+      return true;
+    }
+    try {
+      var parsed = JsonParser.parseString(responseBody);
+      var errors = parsed.isJsonObject() ? parsed.getAsJsonObject().get("errors") : null;
+      if (errors == null || !errors.isJsonArray()) {
+        return true;
+      }
+      var hasMessage = false;
+      for (var error : errors.getAsJsonArray()) {
+        var msg = error.isJsonObject() ? error.getAsJsonObject().get("msg") : null;
+        if (msg == null || !msg.isJsonPrimitive() || !msg.getAsJsonPrimitive().isString()) {
+          continue;
+        }
+        var text = msg.getAsString().trim();
+        if (Strings.CI.startsWith(text, "Unknown url")) {
+          return true;
+        }
+        hasMessage |= !text.isEmpty();
+      }
+      return !hasMessage;
+    } catch (JsonParseException e) {
+      return true;
     }
   }
 

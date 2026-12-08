@@ -233,11 +233,8 @@ class ChangeSecurityHotspotStatusToolTests {
 
   private static void assertFallbackWhenApiIsUnavailable(SonarQubeMcpServerTestHarness harness, int statusCode, Map<String, String> env) {
     harness.getMockSonarQubeServer().stubFor(post(HotspotsApi.CHANGE_STATUS_PATH).willReturn(aResponse().withStatus(statusCode)));
-    var mcpClient = harness.newClient(env);
-
-    var result = mcpClient.callTool(ChangeSecurityHotspotStatusTool.TOOL_NAME,
+    var result = harness.newClient(env).callTool(ChangeSecurityHotspotStatusTool.TOOL_NAME,
       Map.of(ChangeSecurityHotspotStatusTool.HOTSPOT_KEY_PROPERTY, "AXJMFm6ERa2AinNL_0fP", ChangeSecurityHotspotStatusTool.STATUS_PROPERTY, "TO_REVIEW"));
-
     assertThat(result).isEqualTo(McpSchema.CallToolResult.builder().isError(true).addTextContent("Security Hotspots are no longer available on this server, use the issue tools").build());
     assertThat(harness.getMockSonarQubeServer().countRequestsContaining(HotspotsApi.CHANGE_STATUS_PATH)).isEqualTo(1);
   }

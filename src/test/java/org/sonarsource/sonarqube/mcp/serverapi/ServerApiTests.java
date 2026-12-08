@@ -196,6 +196,14 @@ class ServerApiTests {
     assertThat(exception).hasMessage("SonarQube answered with No access");
   }
 
+  @Test
+  void it_should_retain_response_body_on_not_found_without_changing_message() {
+    sonarqubeMock.stubFor(get("/test").willReturn(jsonResponse("{\"errors\":[{\"msg\":\"Hotspot 'x' does not exist\"}]}", HttpStatus.SC_NOT_FOUND)));
+    var failure = assertThrows(NotFoundException.class, () -> serverApiHelper.get("/test"));
+    assertThat(failure).hasMessage("SonarQube answered with Error 404 on %s/test".formatted(sonarqubeMock.baseUrl()));
+    assertThat(failure.responseBody()).isEqualTo("{\"errors\":[{\"msg\":\"Hotspot 'x' does not exist\"}]}");
+  }
+
   @ParameterizedTest
   @ValueSource(ints = {400, 405, 409, 410, 412, 422, 429})
   void it_should_retain_definite_client_error_status(int status) {

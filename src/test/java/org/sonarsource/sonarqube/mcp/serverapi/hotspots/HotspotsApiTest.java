@@ -76,29 +76,37 @@ class HotspotsApiTest {
 
   @ParameterizedTest
   @ValueSource(ints = {404, 410})
-  void it_should_throw_not_available_when_search_returns_not_found_or_gone(int statusCode) {
+  void it_should_throw_not_available_when_endpoints_return_not_found_or_gone(int statusCode) {
     sonarqubeMock.stubFor(get(urlPathEqualTo(HotspotsApi.SEARCH_PATH)).willReturn(aResponse().withStatus(statusCode)));
-    var exception = assertThrows(HotspotsNotAvailableException.class, () -> hotspotsApi.search(SEARCH_PARAMS));
-    assertUnavailableCause(exception, statusCode);
-    sonarqubeMock.verify(1, getRequestedFor(urlPathEqualTo(HotspotsApi.SEARCH_PATH)));
-  }
-
-  @ParameterizedTest
-  @ValueSource(ints = {404, 410})
-  void it_should_throw_not_available_when_show_returns_not_found_or_gone(int statusCode) {
     sonarqubeMock.stubFor(get(urlPathEqualTo(HotspotsApi.SHOW_PATH)).willReturn(aResponse().withStatus(statusCode)));
-    var exception = assertThrows(HotspotsNotAvailableException.class, () -> hotspotsApi.show(HOTSPOT_KEY));
-    assertUnavailableCause(exception, statusCode);
+    sonarqubeMock.stubFor(post(urlPathEqualTo(HotspotsApi.CHANGE_STATUS_PATH)).willReturn(aResponse().withStatus(statusCode)));
+
+    assertUnavailableCause(assertThrows(HotspotsNotAvailableException.class, () -> hotspotsApi.search(SEARCH_PARAMS)), statusCode);
+    assertUnavailableCause(assertThrows(HotspotsNotAvailableException.class, () -> hotspotsApi.show(HOTSPOT_KEY)), statusCode);
+    assertUnavailableCause(assertThrows(HotspotsNotAvailableException.class, () -> hotspotsApi.changeStatus(HOTSPOT_KEY, "TO_REVIEW", null, null)), statusCode);
+
+    sonarqubeMock.verify(1, getRequestedFor(urlPathEqualTo(HotspotsApi.SEARCH_PATH)));
     sonarqubeMock.verify(1, getRequestedFor(urlPathEqualTo(HotspotsApi.SHOW_PATH)));
+    sonarqubeMock.verify(1, postRequestedFor(urlPathEqualTo(HotspotsApi.CHANGE_STATUS_PATH)));
   }
 
   @ParameterizedTest
-  @ValueSource(ints = {404, 410})
-  void it_should_throw_not_available_when_change_status_returns_not_found_or_gone(int statusCode) {
-    sonarqubeMock.stubFor(post(urlPathEqualTo(HotspotsApi.CHANGE_STATUS_PATH)).willReturn(aResponse().withStatus(statusCode)));
-    var exception = assertThrows(HotspotsNotAvailableException.class, () -> hotspotsApi.changeStatus(HOTSPOT_KEY, "TO_REVIEW", null, null));
-    assertUnavailableCause(exception, statusCode);
-    sonarqubeMock.verify(1, postRequestedFor(urlPathEqualTo(HotspotsApi.CHANGE_STATUS_PATH)));
+  @ValueSource(strings = {
+    "{\"errors\":[{\"msg\":\"Unknown url : /api/hotspots/search\"}]}", "{\"errors\":[{\"msg\":\"unknown URL: /api/hotspots/search\"}]}",
+    "<html><body>404 Not Found</body></html>", "{}", "{\"errors\":[]}", "{\"errors\":[{\"msg\":\"   \"}]}"})
+  void it_should_throw_not_available_when_404_body_indicates_missing_endpoint(String body) {
+    sonarqubeMock.stubFor(get(urlPathEqualTo(HotspotsApi.SEARCH_PATH)).willReturn(aResponse().withStatus(404).withBody(body)));
+    var exception = assertThrows(HotspotsNotAvailableException.class, () -> hotspotsApi.search(SEARCH_PARAMS));
+    assertThat(exception).hasCauseInstanceOf(NotFoundException.class);
+  }
+
+  @ParameterizedTest
+  @ValueSource(strings = {
+    "{\"errors\":[{\"msg\":\"Hotspot 'AXJMFm6ERa2AinNL_0fP' does not exist\"}]}", "{\"errors\":[{\"msg\":\"Project 'my-project' doesn't exist\"}]}"})
+  void it_should_rethrow_not_found_when_404_body_indicates_missing_entity(String body) {
+    sonarqubeMock.stubFor(get(urlPathEqualTo(HotspotsApi.SHOW_PATH)).willReturn(aResponse().withStatus(404).withBody(body)));
+    var exception = assertThrows(NotFoundException.class, () -> hotspotsApi.show(HOTSPOT_KEY));
+    assertThat(exception.responseBody()).isEqualTo(body);
   }
 
   @ParameterizedTest
@@ -110,19 +118,11 @@ class HotspotsApiTest {
   }
 
   @Test
-  void it_should_propagate_unauthorized_error_unchanged() {
+  void it_should_propagate_standard_server_errors_unchanged() {
     sonarqubeMock.stubFor(get(urlPathEqualTo(HotspotsApi.SHOW_PATH)).willReturn(aResponse().withStatus(401)));
     assertThrows(UnauthorizedException.class, () -> hotspotsApi.show(HOTSPOT_KEY));
-  }
-
-  @Test
-  void it_should_propagate_forbidden_error_unchanged() {
     sonarqubeMock.stubFor(post(urlPathEqualTo(HotspotsApi.CHANGE_STATUS_PATH)).willReturn(aResponse().withStatus(403)));
     assertThrows(ForbiddenException.class, () -> hotspotsApi.changeStatus(HOTSPOT_KEY, "TO_REVIEW", null, null));
-  }
-
-  @Test
-  void it_should_propagate_internal_server_error_unchanged() {
     sonarqubeMock.stubFor(get(urlPathEqualTo(HotspotsApi.SEARCH_PATH)).willReturn(aResponse().withStatus(500)));
     assertThrows(ServerInternalErrorException.class, () -> hotspotsApi.search(SEARCH_PARAMS));
   }
