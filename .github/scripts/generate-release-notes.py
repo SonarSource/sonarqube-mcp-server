@@ -49,12 +49,17 @@ import subprocess
 import sys
 import urllib.error
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from os import environ
+from pathlib import Path
+
+from release_evidence import collect
 
 ANTHROPIC_API_URL = "https://api.anthropic.com/v1/messages"
 ANTHROPIC_API_VERSION = "2023-06-01"
 DEFAULT_MODEL = "claude-sonnet-4-6"
-MAX_TOKENS = 2048
+# Adaptive thinking and the final Markdown share this limit.
+MAX_TOKENS = 8192
 ERROR_BODY_PREVIEW_CHARS = 500
 JIRA_ERROR_BODY_PREVIEW_CHARS = 200
 
@@ -75,51 +80,8 @@ COMMIT_NOISE_PATTERNS: list[re.Pattern[str]] = [
 # JIRA enrichment — issue keys look like `MCP-123`, `CODEFIX-456`, etc.
 JIRA_KEY_REGEX = re.compile(r"\b[A-Z][A-Z0-9]+-\d+\b")
 JIRA_DEFAULT_BASE_URL = "https://sonarsource.atlassian.net"
-JIRA_MAX_TICKETS = 40
+JIRA_BATCH_SIZE = 10
 JIRA_DESCRIPTION_MAX_CHARS = 800
-
-# ---------------------------------------------------------------------------
-# Static style examples used in the prompt. These show Claude the expected
-# tone, structure and level of detail for MCP Server releases, including the
-# Miscellaneous catch-all for internal/foundational work.
-# ---------------------------------------------------------------------------
-RELEASE_NOTES_FORMAT_EXAMPLE = """\
-# SonarQube MCP Server v1.17.0
-
-This release introduces the SonarQube configuration generator at mcp.sonarqube.com, \
-fixes intermittent errors on the hosted MCP, and improves Context Augmentation guidance.
-
-## New Features
-
-* **Configuration generator** — Launched [mcp.sonarqube.com](https://mcp.sonarqube.com/), \
-an interactive wizard to generate your SonarQube MCP Server configuration
-* **Version endpoint** — Added `/info` endpoint in HTTP mode to return the running server version
-
-## Bug Fixes
-
-* Fixed intermittent 500 errors affecting the hosted MCP on SonarQube Cloud
-
-## Improvements
-
-* Enhanced Context Augmentation guidance through improved MCP instructions
-
----
-
-# SonarQube MCP Server v1.18.0
-
-This release adds pagination support for dependency risk searches, updates dependencies, \
-and lays foundational groundwork for upcoming features.
-
-## Improvements
-
-* Added pagination support for `search_dependency_risks` tool
-* Updated dependencies and resolved known CVEs
-
-## Miscellaneous
-
-* Continued foundational work on the declarative tool-registration framework (not yet user-facing).
-* Internal refactors and dependency bumps."""
-
 
 # ---------------------------------------------------------------------------
 # CLI argument parsing
@@ -141,6 +103,7 @@ def parse_args() -> argparse.Namespace:
         ]),
     )
     parser.add_argument("--out", metavar="FILE", help="Write generated Markdown to this file.")
+    parser.add_argument("--baseline-out", metavar="FILE", help="Also generate the same prompt with Sonnet 4.6.")
     parser.add_argument("--tag", metavar="TAG", help="Released version tag (overrides RELEASED_VERSION env).")
     parser.add_argument("--dry-run", action="store_true", help="Print the prompt without calling the Anthropic API.")
     return parser.parse_args()
@@ -185,7 +148,7 @@ def resolve_previous_tag(upper: str) -> str | None:
 
 def list_commits(previous_tag: str | None, upper: str) -> list[dict[str, str]]:
     range_ = f"{previous_tag}..{upper}" if previous_tag else upper
-    output = try_run_cmd(["git", "log", range_, "--no-merges", "--pretty=format:%h%x09%s"])
+    output = try_run_cmd(["git", "log", range_, "--no-merges", "--pretty=format:%H%x09%s"])
     if not output:
         return []
     commits = []
@@ -230,8 +193,6 @@ def extract_jira_keys(commits: list[dict[str, str]]) -> list[str]:
 def fetch_jira_ticket(base_url: str, auth_header: str, key: str) -> dict | None:
     # Atlassian REST API v2 returns description as plain text (wiki markup),
     # which is much easier to feed into a prompt than the v3 ADF JSON.
-    # `parent` gives the epic context so the prompt can decide whether a ticket
-    # belongs in user-facing sections or in Miscellaneous.
     url = f"{base_url}/rest/api/2/issue/{key}?fields=summary,description,issuetype,parent"
     req = urllib.request.Request(url, headers={"Authorization": auth_header, "Accept": "application/json"})
     try:
@@ -282,18 +243,14 @@ def fetch_jira_tickets(commits: list[dict[str, str]]) -> list[dict]:
     if not user or not token:
         print("JIRA_USER / JIRA_TOKEN not set; skipping JIRA enrichment.", file=sys.stderr)
         return []
-    keys = extract_jira_keys(commits)[:JIRA_MAX_TICKETS]
+    keys = extract_jira_keys(commits)
     if not keys:
         print("No JIRA keys found in commit subjects.", file=sys.stderr)
         return []
     print(f"Fetching {len(keys)} JIRA ticket(s) from {base_url}…", file=sys.stderr)
     auth_header = "Basic " + base64.b64encode(f"{user}:{token}".encode()).decode()
-    tickets = []
-    for key in keys:
-        t = fetch_jira_ticket(base_url, auth_header, key)
-        if t:
-            tickets.append(t)
-    return tickets
+    with ThreadPoolExecutor(max_workers=JIRA_BATCH_SIZE) as pool:
+        return [ticket for ticket in pool.map(lambda key: fetch_jira_ticket(base_url, auth_header, key), keys) if ticket]
 
 
 # ---------------------------------------------------------------------------
@@ -310,7 +267,7 @@ def render_parent_line(parent: dict | None) -> str:
     return f"\n_Parent epic {parent['key']}{type_part}: {summary} — status: {status}{category_part}_"
 
 
-def build_prompt(released_version: str, commits: list[dict[str, str]], jira_tickets: list[dict]) -> str:
+def build_prompt(released_version: str, commits: list[dict[str, str]], jira_tickets: list[dict], evidence: dict) -> str:
     short = short_version(released_version)
 
     if commits:
@@ -331,37 +288,11 @@ def build_prompt(released_version: str, commits: list[dict[str, str]], jira_tick
         jira_text = "(No JIRA tickets resolved for this release.)"
 
     return "\n".join([
-        "You are writing the GitHub release notes for the SonarQube MCP Server.",
-        f"The released version is **{short}** (full tag: `{released_version}`).",
-        "",
-        "Below are examples of previous release notes. Match their tone, structure, and level of detail exactly:",
-        "",
-        RELEASE_NOTES_FORMAT_EXAMPLE,
-        "",
-        "Below is the list of commits included in this release (subject and short SHA).",
-        'PR numbers like `(#123)` already inside subjects must be preserved verbatim.',
-        'Ignore release bookkeeping commits and pure-CI changes (e.g., "Prepare next development iteration", project version bumps, GitHub Actions version/SHA bumps in `.github/workflows/`, internal CI tooling updates) — these MUST NOT appear anywhere in the release notes, not even in `## Miscellaneous`.',
-        "",
-        commits_text,
-        "",
-        "Below are the JIRA tickets referenced by those commits, with their type, title, description, and parent epic.",
-        "Use them to write richer, user-facing entries when the commit subject alone is too terse,",
-        "and to decide whether an item is a bug fix, a feature, internal work, or something else.",
-        "",
-        jira_text,
-        "",
-        "Now produce the release notes as Markdown, following these rules:",
-        f"- Start with a single H1 heading: `# SonarQube MCP Server v{short}`.",
-        "- Optionally include a one-paragraph summary right after the heading when there is a clear theme.",
-        "- **User-facing-only sections**: `## New Features`, `## Bug Fixes`, `## Security`, `## Performance`, and any other themed `## ...` section MUST contain only items that an end user can observe, use, or benefit from immediately upon installing this release. A hidden tool, work-in-progress functionality, a refactor, a dependency bump, a CI/tooling change, or any foundational scaffolding MUST NOT appear in these sections.",
-        '- **Litmus test for "user-facing"**: before placing an item in any non-Miscellaneous section, answer: "If a user connects to this MCP Server as they did before, will they notice anything different — a new tool available, a previously-failing call that now succeeds, different output, a noticeably faster response, or any other directly observable change?" If the honest answer is no, the item is internal and MUST go in `## Miscellaneous` (or be omitted). Restructuring code without changing externally observable behavior — even if it "enables future work", "harmonizes" an area, or "makes things easier to maintain" — is not user-facing.',
-        '- **Anti-patterns (these belong in `## Miscellaneous`, not Features)**: any item whose value statement is one of "introduce/refactor X framework", "declarative framework for X", "harmonize/consolidate/unify X", "make X easier to add/maintain/extend", "foundation/groundwork/scaffolding for X", "abstraction/interface/architecture for X", "internal restructuring of X". These describe DEVELOPER ergonomics, not USER value.',
-        '- **Epic-status hint**: when a ticket lists a parent epic whose status category is not `done`, treat the ticket as foundational/in-progress and place it in `## Miscellaneous` (or omit it). Only items belonging to a `done` epic — or items with no parent epic that are clearly user-facing on their own — qualify for the user-facing sections.',
-        '- **Suggested section names** (recommendations, not a fixed list): `## New Features` for new user-facing functionality and enhancements, `## Bug Fixes` for user-facing fixes, `## Security`, `## Performance`, `## Improvements` etc. when they materially apply. Omit any section that would be empty.',
-        '- **`## Miscellaneous`** is the catch-all for foundational work, internal improvements, dependency bumps, refactors, or items whose user impact is not visible in this release. Summarize at the level of themes rather than listing each commit/ticket. Omit the section if there is nothing meaningful to mention.',
-        "- Keep entries short and user-facing. Group related commits / tickets when reasonable.",
-        "- Do not include internal ticket prefixes (e.g. `MCP-123`), implementation details, or commit SHAs in the output.",
-        "- Output Markdown only — no preamble, no closing remarks, no code fences around the document.",
+        f"Write GitHub release notes starting with # SonarQube MCP Server v{short}.",
+        Path(__file__).with_name("release-notes-brief.md").read_text(encoding="utf-8"),
+        "Release evidence", "Tagged changes to tool documentation:", evidence["availability"],
+        "In-range commit subjects:", commits_text, "Merged product PRs:", evidence["pullRequests"],
+        "Jira background:", jira_text, "Release owner context:", environ.get("RELEASE_OWNER_NOTES", ""),
     ])
 
 
@@ -401,6 +332,9 @@ def call_anthropic(api_key: str, model: str, prompt: str) -> str:
         err = parsed["error"]
         raise RuntimeError(f"Anthropic API error: {err.get('type', 'unknown')}: {err.get('message', text)}")
 
+    if parsed.get("stop_reason") == "max_tokens":
+        raise RuntimeError("Anthropic response was truncated (stop_reason=max_tokens)")
+
     blocks = [
         b["text"].strip()
         for b in parsed.get("content", [])
@@ -437,7 +371,8 @@ def main() -> None:
     jira_tickets = fetch_jira_tickets(commits)
     print(f"Enriched with {len(jira_tickets)} JIRA ticket(s).", file=sys.stderr)
 
-    prompt = build_prompt(released_version, commits, jira_tickets)
+    evidence = collect(commits, upper, previous_tag)
+    prompt = build_prompt(released_version, commits, jira_tickets, evidence)
 
     if args.dry_run:
         if args.out:
@@ -451,9 +386,14 @@ def main() -> None:
         sys.exit(2)
 
     model = environ.get("ANTHROPIC_MODEL", "").strip() or DEFAULT_MODEL
-    print(f"Calling Anthropic ({model})…", file=sys.stderr)
+    def generate(selected_model):
+        print(f"Calling Anthropic ({selected_model})…", file=sys.stderr)
+        body = call_anthropic(api_key, selected_model, prompt)
+        return f"{body}\n\n[Full changelog]({evidence['changelog']})"
 
-    markdown = call_anthropic(api_key, model, prompt)
+    if args.baseline_out:
+        Path(args.baseline_out).write_text(generate("claude-sonnet-4-6") + "\n", encoding="utf-8")
+    markdown = generate(model)
 
     sys.stdout.write(markdown + "\n")
     if args.out:

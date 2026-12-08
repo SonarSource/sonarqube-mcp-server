@@ -9,6 +9,14 @@ on:
         default: 'master'
         type: string
 
+      release-owner-notes:
+        description: 'Optional public release context, including availability changes outside this repository'
+        type: string
+      replay:
+        description: 'Compare Sonnet 4.6 and 5.5 on 1.34.0.5518 and upload notes as artifacts only'
+        type: boolean
+        default: false
+
 jobs:
   prepare-release-notes:
     name: Generate notes and create draft release
@@ -16,10 +24,11 @@ jobs:
     permissions:
       id-token: write # required for Vault OIDC auth
       contents: write # required to create the draft GitHub release
+      pull-requests: read # product-specific release evidence
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.branch }}
+          ref: ${{ inputs.replay && github.sha || inputs.branch }}
           fetch-depth: 0
           fetch-tags: true
 
@@ -32,7 +41,12 @@ jobs:
             development/kv/data/jira user | JIRA_USER;
             development/kv/data/jira token | JIRA_TOKEN;
 
+      - name: Check release-note generation
+        run: |
+          python3 -m unittest discover -s .github/scripts
+
       - name: Get release version
+        if: ${{ !inputs.replay }}
         id: version
         run: |
           RAW=$(grep '^version=' gradle.properties | sed -E 's/^version=//; s/-SNAPSHOT$//')
@@ -43,6 +57,7 @@ jobs:
           echo "Resolved release version: $VERSION"
 
       - name: Delete stale draft release if any
+        if: ${{ !inputs.replay }}
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           VERSION: ${{ steps.version.outputs.release-version }}
@@ -58,22 +73,33 @@ jobs:
 
       - name: Generate release notes
         id: generate
-        continue-on-error: true
+        continue-on-error: ${{ !inputs.replay }}
         env:
-          RELEASED_VERSION: ${{ steps.version.outputs.release-version }}
+          RELEASED_VERSION: ${{ inputs.replay && '1.34.0.5518' || steps.version.outputs.release-version }}
+          REPLAY: ${{ inputs.replay }}
+          RELEASE_OWNER_NOTES: ${{ inputs.release-owner-notes }}
+          RELEASE_NOTES_REVIEW_FILE: ${{ runner.temp }}/release-notes-review.md
           CLAUDE_CODE_API_KEY: ${{ fromJSON(steps.secrets.outputs.vault).CLAUDE_CODE_API_KEY }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           JIRA_USER: ${{ fromJSON(steps.secrets.outputs.vault).JIRA_USER }}
           JIRA_TOKEN: ${{ fromJSON(steps.secrets.outputs.vault).JIRA_TOKEN }}
-        run: python3 .github/scripts/generate-release-notes.py --out release-notes.md
+        run: |
+          if [[ "$REPLAY" = true ]]; then
+            git rev-parse --verify "refs/tags/$RELEASED_VERSION^{commit}" >/dev/null
+            ANTHROPIC_MODEL=claude-sonnet-5-5 python3 .github/scripts/generate-release-notes.py \
+              --baseline-out release-notes-sonnet-4.6.md --out release-notes-sonnet-5.5.md
+          else
+            python3 .github/scripts/generate-release-notes.py --out release-notes.md
+          fi
 
       - name: Fallback notes on generation failure
-        if: steps.generate.outcome != 'success'
+        if: ${{ !inputs.replay && steps.generate.outcome != 'success' }}
         run: |
           echo "::warning::Release notes generation failed; writing a placeholder so the draft can still be created."
           echo "Release notes pending. Generation failed — please write them manually before running full-release.yml." > release-notes.md
 
       - name: Create draft GitHub release
+        if: ${{ !inputs.replay }}
         id: create-draft
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -89,6 +115,7 @@ jobs:
           echo "draft-url=$URL" >> "$GITHUB_OUTPUT"
 
       - name: Summarize for operator
+        if: ${{ !inputs.replay }}
         env:
           DRAFT_URL: ${{ steps.create-draft.outputs.draft-url }}
           VERSION: ${{ steps.version.outputs.release-version }}
@@ -99,6 +126,7 @@ jobs:
             echo ""
             echo "- Version: \`$VERSION\`"
             echo "- Draft URL: $DRAFT_URL"
+            if [[ -f "$RUNNER_TEMP/release-notes-review.md" ]]; then cat "$RUNNER_TEMP/release-notes-review.md"; fi
             echo "- Notes generation: \`$GENERATE_OUTCOME\`"
             echo ""
             echo "Review and edit the notes on GitHub, then run **Full release** (\`full-release.yml\`) to publish."
@@ -109,4 +137,4 @@ jobs:
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: release-notes
-          path: release-notes.md
+          path: release-notes*.md
