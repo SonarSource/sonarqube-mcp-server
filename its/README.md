@@ -1,29 +1,28 @@
-# Integration tests
+# E2E and transport tests
 
-The integration tests exercise the packaged SonarQube MCP Server through its
-MCP transports. They cover the server and its proxied tools using SonarQube
-Cloud EU Staging and disposable SonarQube instances.
+The E2E suites exercise the packaged MCP server against SonarQube Cloud EU
+Staging and disposable SonarQube Server instances. The transport suite covers
+stdio, HTTP, and proxied servers.
 
 ## Run locally
 
 Use Java 21. The transport and proxy container suites require Docker.
-The Server integration tests use Orchestrator and default to Community Build locally. Set
+The Server E2E tests use Orchestrator and default to Community Build locally. Set
 `TMPDIR` to a filesystem with free space if the default temporary volume is nearly full.
 Install Maven for suites that run an analysis. The analyzed project fixtures require Git 2.28 or later.
 Suites that launch the native Vortex binary
-directly require Linux. For Cloud staging tests, provide the integration
+directly require Linux. For the Cloud and transport suites, provide the staging
 credential from Vault through `SONARCLOUD_IT_TOKEN`. Its user must belong to
 the `sonarlint-it` organization, which must contain at least one project.
 
-From the repository root, run both tasks for the full suite or select a test class by name.
+From the repository root, run all three tasks or select a test class by name.
 
 ```bash
-./gradlew :its:integrationTest :its:serverIntegrationTest
-./gradlew :its:integrationTest --tests '*TestClassName'
-./gradlew :its:serverIntegrationTest --tests '*TestClassName'
+./gradlew :its:cloudE2ETests :its:serverE2ETests :its:transportTests
+./gradlew :its:serverE2ETests --tests '*TestClassName'
 ```
 
-Integration tests run separately from `./gradlew test` and `./gradlew build`.
+These suites run separately from `./gradlew test` and `./gradlew build`.
 
 ## CI and test data
 
@@ -32,7 +31,7 @@ Suites that write to staging provision private test resources and remove them
 during teardown. A cancelled or killed job can leave them behind. Disposable
 Server suites generate their own credentials.
 Each Server suite runs Enterprise 2025.1 and the latest promoted development build
-in its integration job. For a local licensed run, point `MCP_SERVER_IT_ORCHESTRATOR_CONFIG`
+in CI. For a local licensed run, point `MCP_SERVER_IT_ORCHESTRATOR_CONFIG`
 at a protected Orchestrator properties file. Set `github.token` in that file for
 license activation. For `-PserverItVersion=DEV`, also set `orchestrator.artifactory.url`
 and `orchestrator.artifactory.accessToken`. For `-PserverItVersion=2025.1.0.102418`,

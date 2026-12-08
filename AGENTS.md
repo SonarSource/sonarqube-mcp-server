@@ -13,7 +13,7 @@ Java 21 / Gradle server exposing SonarQube Cloud and Server through MCP.
 
 ## Verification
 
-- Add regression coverage for code changes. Run the relevant Gradle tests and `./gradlew spotlessCheck`; use the [development guide](docs/development/README.md) for build, integration tests, and dependency locks.
+- Add regression coverage for code changes. Run the relevant Gradle tests and `./gradlew spotlessCheck`; use the [development guide](docs/development/README.md) for builds, test suites, and dependency locks.
 - Fix new test or analysis failures; verify claims of pre-existing failures against the base.
 - Inspect the final diff for scope, code style, schema size, and compatibility. Report checks actually run and any remaining limitations; green mocks do not prove a remote API is available.
 
@@ -24,6 +24,6 @@ Paths below are explicit routes: read the applicable files even when your agent 
 - Java and source conventions: [src/AGENTS.md](src/AGENTS.md). Production code, startup, configuration, auth, and transports: [src/main/AGENTS.md](src/main/AGENTS.md).
 - MCP tools and schemas: [tools/AGENTS.md](src/main/java/org/sonarsource/sonarqube/mcp/tools/AGENTS.md). Architecture operations: [architecture/AGENTS.md](src/main/java/org/sonarsource/sonarqube/mcp/tools/architecture/AGENTS.md).
 - SonarQube APIs and DTOs: [serverapi/AGENTS.md](src/main/java/org/sonarsource/sonarqube/mcp/serverapi/AGENTS.md).
-- Unit tests and harness: [src/test/AGENTS.md](src/test/AGENTS.md). Docker integration tests: [its/AGENTS.md](its/AGENTS.md). Read test guidance when adding tests for production changes.
+- Unit tests and harness: [src/test/AGENTS.md](src/test/AGENTS.md). E2E and transport tests: [its/AGENTS.md](its/AGENTS.md). Read test guidance when adding tests for production changes.
 - Documentation: [docs/AGENTS.md](docs/AGENTS.md). Build and dependency changes: [development guide](docs/development/README.md).
 - Instruction changes: [instruction policy](docs/development/agent-instructions.md). Keep one canonical rule per concern; ordinary feature work does not require adding rules.

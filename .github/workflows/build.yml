@@ -76,7 +76,7 @@ jobs:
   prepare-server-cache:
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
     runs-on: sonar-s
-    name: Prepare Server IT Caches
+    name: Prepare Server E2E Caches
     outputs:
       dev_version: ${{ steps.dev_version.outputs.version }}
     steps:
@@ -222,7 +222,10 @@ jobs:
     needs: [build, prepare-server-cache]
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: sonar-m-docker
-    name: IT - ${{ matrix.name }}
+    name: >-
+      ${{ startsWith(matrix.test_class, 'Staging') && (matrix.server_test_class && 'E2E - Cloud + Server' || 'E2E - Cloud')
+      || matrix.server_test_class && 'E2E - Server'
+      || 'Transport' }} - ${{ matrix.name }}
     env:
       BUILD_NUMBER: ${{ needs.build.outputs.BUILD_NUMBER }}
     strategy:
@@ -233,73 +236,73 @@ jobs:
             test_class: StdioTransportITest
           - name: HTTP
             test_class: HttpTransportITest
-          - name: Staging Catalog
+          - name: Catalog
             test_class: StagingCatalogITest
             server_test_class: ServerCatalogITest
-          - name: Staging Project
+          - name: Project
             test_class: StagingProjectITest
             server_test_class: ServerProjectITest
             server_maven_fixture: its/projects/mcp-staging-java/pom.xml
-          - name: Staging Source
+          - name: Source
             test_class: StagingSourceITest
             server_test_class: ServerSourceITest
             server_maven_fixture: its/projects/mcp-staging-java/pom.xml
-          - name: Staging Issue Triage
+          - name: Issue Triage
             test_class: StagingIssueTriageITest
             server_test_class: ServerIssueTriageITest
             server_maven_fixture: its/projects/mcp-staging-java/pom.xml
-          - name: Staging Agentic Readiness
+          - name: Agentic Readiness
             test_class: StagingAgenticReadinessITest
-          - name: Staging Webhooks
+          - name: Webhooks
             test_class: StagingWebhooksITest
             server_test_class: ServerWebhooksITest
-          - name: Staging Enterprise
+          - name: Enterprise and Portfolios
             test_class: StagingEnterpriseITest
             server_test_class: ServerPortfoliosITest
-          - name: Staging Duplication
+          - name: Duplication
             test_class: StagingDuplicationITest
             server_test_class: ServerDuplicationITest
             server_maven_fixture: its/projects/mcp-staging-java/pom.xml
-          - name: Staging File Coverage
+          - name: File Coverage
             test_class: StagingFileCoverageITest
             server_test_class: ServerFileCoverageITest
             server_maven_fixture: its/projects/mcp-staging-java/pom.xml
-          - name: Staging Pull Requests
+          - name: Pull Requests
             test_class: StagingPullRequestsITest
             server_test_class: ServerPullRequestsITest
             server_maven_fixture: its/projects/mcp-staging-java/pom.xml
-          - name: Staging Dependency Risks
+          - name: Dependency Risks
             test_class: StagingDependencyRisksITest
             server_test_class: ServerDependencyRisksITest
-          - name: Staging Architecture
+          - name: Architecture
             test_class: StagingArchitectureITest
-          - name: Staging Architecture Writes
+          - name: Architecture Writes
             test_class: StagingArchitectureWritesITest
             server_test_class: ServerArchitectureITest
             server_maven_fixture: its/projects/mcp-staging-java/pom.xml
-          - name: Staging Connected Analysis
+          - name: Connected Analysis
             test_class: StagingConnectedAnalysisITest
             server_test_class: ServerConnectedAnalysisITest
-          - name: Staging Vortex
+          - name: Vortex
             test_class: StagingVortexITest
             server_test_class: ServerVortexAvailabilityITest
             server_versions: 2025.1.0.102418
-          - name: Staging Architecture Findings
+          - name: Architecture Findings
             test_class: StagingArchitectureFindingsITest
             server_test_class: ServerArchitectureFindingsITest
             server_versions: DEV
             server_maven_fixture: its/projects/mcp-staging-java/pom.xml
-          - name: Staging Vortex Navigation
+          - name: Vortex Navigation
             test_class: StagingVortexNavigationITest
-          - name: Staging Vortex Dependency
+          - name: Vortex Dependency
             test_class: StagingVortexDependencyITest
-          - name: Staging Vortex Architecture
+          - name: Vortex Architecture
             test_class: StagingVortexArchitectureITest
-          - name: ProxiedServer
+          - name: Proxy
             test_class: ProxiedServerITest
-          - name: Server System
+          - name: System
             server_test_class: ServerSystemToolsITest
-          - name: Server Hotspots
+          - name: Hotspots
             server_test_class: ServerHotspotsITest
             server_maven_fixture: its/src/test/resources/server-hotspot-fixture/pom.xml
     steps:
@@ -344,7 +347,7 @@ jobs:
           path: build/it-cache/maven-${{ hashFiles(matrix.server_maven_fixture) }}
           key: server-maven-fixture-${{ runner.os }}-${{ hashFiles(matrix.server_maven_fixture) }}
 
-      - name: Configure Maven for integration tests
+      - name: Configure Maven for E2E tests
         if: ${{ startsWith(matrix.test_class, 'Staging') || (matrix.server_maven_fixture && steps.maven_fixture_cache.outputs.cache-hit != 'true') }}
         uses: SonarSource/ci-github-actions/config-maven@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
         with:
@@ -388,15 +391,16 @@ jobs:
           name: mcp-server-jar
           path: ${{ github.workspace }}/downloaded-plugin
 
-      - name: Run Integration Tests
+      - name: Run Cloud E2E or transport tests
         if: ${{ matrix.test_class }}
         env:
           TEST_CLASS: ${{ matrix.test_class }}
+          TEST_TASK: ${{ startsWith(matrix.test_class, 'Staging') && 'cloudE2ETests' || 'transportTests' }}
           SONARCLOUD_IT_TOKEN: ${{ steps.vault_it_token.outputs.vault && fromJSON(steps.vault_it_token.outputs.vault).SONARCLOUD_IT_TOKEN || '' }}
           DOWNLOADED_JAR_PATH: ${{ github.workspace }}/downloaded-plugin/sonarqube-mcp-server.jar
-        run: ./gradlew --console=plain --no-scan :its:cleanIntegrationTest :its:integrationTest --tests "org.sonarsource.sonarqube.mcp.its.$TEST_CLASS"
+        run: ./gradlew --console=plain --no-scan ":its:clean${TEST_TASK^}" ":its:$TEST_TASK" --tests "org.sonarsource.sonarqube.mcp.its.$TEST_CLASS"
 
-      - name: Run SonarQube Server integration tests
+      - name: Run SonarQube Server E2E tests
         if: ${{ !cancelled() && matrix.server_test_class && steps.download_jar.outcome == 'success' }}
         env:
           SQS_LICENSE_TOKEN: ${{ fromJSON(steps.vault_server.outputs.vault || '{}').SQS_LICENSE_TOKEN }}
@@ -436,16 +440,16 @@ jobs:
           status=0
           for version in "${versions[@]}"; do
             version_status=0
-            ./gradlew --console=plain --no-scan :its:cleanServerIntegrationTest :its:serverIntegrationTest "-PserverItVersion=$version" \
+            ./gradlew --console=plain --no-scan :its:cleanServerE2ETests :its:serverE2ETests "-PserverItVersion=$version" \
               --tests "org.sonarsource.sonarqube.mcp.its.$SERVER_TEST_CLASS" || version_status=$?
-            results_dir="its/build/test-results/serverIntegrationTest-$version"
-            reports_dir="its/build/reports/tests/serverIntegrationTest-$version"
+            results_dir="its/build/test-results/serverE2ETests-$version"
+            reports_dir="its/build/reports/tests/serverE2ETests-$version"
             rm -rf "$results_dir" "$reports_dir"
-            if [[ -d its/build/test-results/serverIntegrationTest ]]; then
-              mv its/build/test-results/serverIntegrationTest "$results_dir"
+            if [[ -d its/build/test-results/serverE2ETests ]]; then
+              mv its/build/test-results/serverE2ETests "$results_dir"
             fi
-            if [[ -d its/build/reports/tests/serverIntegrationTest ]]; then
-              mv its/build/reports/tests/serverIntegrationTest "$reports_dir"
+            if [[ -d its/build/reports/tests/serverE2ETests ]]; then
+              mv its/build/reports/tests/serverE2ETests "$reports_dir"
             fi
             printf 'SonarQube Server %s exited with %s\n' "$version" "$version_status"
             status=$((status || version_status))
