@@ -197,7 +197,7 @@ public class StdioServerTransportProvider implements McpServerTransportProvider 
       return Mono.zip(inboundReady.asMono(), outboundReady.asMono()).then(Mono.defer(() -> {
         Sinks.EmitResult emitResult;
         // XXX workaround for https://github.com/modelcontextprotocol/java-sdk/issues/304
-        synchronized (StdioMcpSessionTransport.this) {
+        synchronized (this) {
           emitResult = outboundSink.tryEmitNext(message);
         }
         if (emitResult.isSuccess()) {
