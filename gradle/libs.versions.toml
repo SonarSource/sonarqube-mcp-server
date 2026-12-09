@@ -23,7 +23,7 @@ awaitility = "4.4.0"
 wiremock = "3.13.2"
 
 testcontainers = "2.0.5"
-orchestrator = "6.4.4.4797"
+orchestrator = "6.4.5.4956"
 
 guava = "33.7.2-jre"
 auth0-sdk = "5.6.0"
