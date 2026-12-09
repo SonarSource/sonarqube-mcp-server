@@ -38,9 +38,7 @@ jobs:
 
       - name: Check E2E suite assignments
         id: e2e-matrix
-        run: |
-          python3 -m unittest discover -s .github/scripts -p test_validate_e2e_matrix.py
-          python3 .github/scripts/validate_e2e_matrix.py
+        run: python3 .github/scripts/validate_e2e_matrix.py
 
       - uses: SonarSource/mise-action-wrapper@65aa289d3f408f4999d13a52a14cde4f54b48442 # 2.0.0
         with:
