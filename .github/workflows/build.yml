@@ -222,89 +222,64 @@ jobs:
     needs: [build, prepare-server-cache]
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: sonar-m-docker
-    name: >-
-      ${{ startsWith(matrix.test_class, 'Staging') && (matrix.server_test_class && 'E2E - Cloud + Server' || 'E2E - Cloud')
-      || matrix.server_test_class && 'E2E - Server'
-      || 'Transport' }} - ${{ matrix.name }}
+    name: ${{ matrix.name }}
     env:
       BUILD_NUMBER: ${{ needs.build.outputs.BUILD_NUMBER }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - name: STDIO
-            test_class: StdioTransportITest
-          - name: HTTP
-            test_class: HttpTransportITest
-          - name: Catalog
-            test_class: StagingCatalogITest
-            server_test_class: ServerCatalogITest
-          - name: Project
-            test_class: StagingProjectITest
-            server_test_class: ServerProjectITest
+          - name: Transport
+            suite: transport
+          - name: E2E - Cloud - 1
+            suite: cloud
+            test_classes: >-
+              StagingPullRequestsITest StagingArchitectureWritesITest StagingFileCoverageITest
+              StagingVortexDependencyITest StagingVortexNavigationITest StagingCatalogITest
+          - name: E2E - Cloud - 2
+            suite: cloud
+            test_classes: >-
+              StagingArchitectureFindingsITest StagingSourceITest StagingDependencyRisksITest StagingDuplicationITest
+              StagingConnectedAnalysisITest StagingEnterpriseITest StagingAgenticReadinessITest
+          - name: E2E - Cloud - 3
+            suite: cloud
+            test_classes: >-
+              StagingVortexArchitectureITest StagingIssueTriageITest StagingVortexITest
+              StagingArchitectureITest StagingProjectITest StagingWebhooksITest
+          - name: E2E - Server - Pull Requests and Vortex
+            suite: server
+            test_classes: ServerPullRequestsITest
+            min_version_test_class: ServerVortexAvailabilityITest
             server_maven_fixture: its/projects/mcp-staging-java/pom.xml
-          - name: Source
-            test_class: StagingSourceITest
-            server_test_class: ServerSourceITest
+          - name: E2E - Server - Issue Triage and Architecture Findings
+            suite: server
+            test_classes: ServerIssueTriageITest
+            dev_version_test_class: ServerArchitectureFindingsITest
             server_maven_fixture: its/projects/mcp-staging-java/pom.xml
-          - name: Issue Triage
-            test_class: StagingIssueTriageITest
-            server_test_class: ServerIssueTriageITest
-            server_maven_fixture: its/projects/mcp-staging-java/pom.xml
-          - name: Agentic Readiness
-            test_class: StagingAgenticReadinessITest
-          - name: Webhooks
-            test_class: StagingWebhooksITest
-            server_test_class: ServerWebhooksITest
-          - name: Enterprise and Portfolios
-            test_class: StagingEnterpriseITest
-            server_test_class: ServerPortfoliosITest
-          - name: Duplication
-            test_class: StagingDuplicationITest
-            server_test_class: ServerDuplicationITest
-            server_maven_fixture: its/projects/mcp-staging-java/pom.xml
-          - name: File Coverage
-            test_class: StagingFileCoverageITest
-            server_test_class: ServerFileCoverageITest
-            server_maven_fixture: its/projects/mcp-staging-java/pom.xml
-          - name: Pull Requests
-            test_class: StagingPullRequestsITest
-            server_test_class: ServerPullRequestsITest
-            server_maven_fixture: its/projects/mcp-staging-java/pom.xml
-          - name: Dependency Risks
-            test_class: StagingDependencyRisksITest
-            server_test_class: ServerDependencyRisksITest
-          - name: Architecture
-            test_class: StagingArchitectureITest
-          - name: Architecture Writes
-            test_class: StagingArchitectureWritesITest
-            server_test_class: ServerArchitectureITest
-            server_maven_fixture: its/projects/mcp-staging-java/pom.xml
-          - name: Connected Analysis
-            test_class: StagingConnectedAnalysisITest
-            server_test_class: ServerConnectedAnalysisITest
-          - name: Vortex
-            test_class: StagingVortexITest
-            server_test_class: ServerVortexAvailabilityITest
-            server_versions: 2025.1.0.102418
-          - name: Architecture Findings
-            test_class: StagingArchitectureFindingsITest
-            server_test_class: ServerArchitectureFindingsITest
-            server_versions: DEV
-            server_maven_fixture: its/projects/mcp-staging-java/pom.xml
-          - name: Vortex Navigation
-            test_class: StagingVortexNavigationITest
-          - name: Vortex Dependency
-            test_class: StagingVortexDependencyITest
-          - name: Vortex Architecture
-            test_class: StagingVortexArchitectureITest
-          - name: Proxy
-            test_class: ProxiedServerITest
-          - name: System
-            server_test_class: ServerSystemToolsITest
-          - name: Hotspots
-            server_test_class: ServerHotspotsITest
+          - name: E2E - Server - Hotspots and Dependency Risks
+            suite: server
+            test_classes: ServerHotspotsITest ServerDependencyRisksITest
             server_maven_fixture: its/src/test/resources/server-hotspot-fixture/pom.xml
+          - name: E2E - Server - Source and Catalog
+            suite: server
+            test_classes: ServerSourceITest ServerCatalogITest
+            server_maven_fixture: its/projects/mcp-staging-java/pom.xml
+          - name: E2E - Server - Duplication and Portfolios
+            suite: server
+            test_classes: ServerDuplicationITest ServerPortfoliosITest
+            server_maven_fixture: its/projects/mcp-staging-java/pom.xml
+          - name: E2E - Server - Project and Webhooks
+            suite: server
+            test_classes: ServerProjectITest ServerWebhooksITest
+            server_maven_fixture: its/projects/mcp-staging-java/pom.xml
+          - name: E2E - Server - System and Architecture
+            suite: server
+            test_classes: ServerSystemToolsITest ServerArchitectureITest
+            server_maven_fixture: its/projects/mcp-staging-java/pom.xml
+          - name: E2E - Server - File Coverage and Connected Analysis
+            suite: server
+            test_classes: ServerFileCoverageITest ServerConnectedAnalysisITest
+            server_maven_fixture: its/projects/mcp-staging-java/pom.xml
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -313,7 +288,7 @@ jobs:
           version: 2026.6.1
 
       - name: Vault (SonarCloud IT token)
-        if: ${{ matrix.test_class }}
+        if: ${{ matrix.suite != 'server' }}
         id: vault_it_token
         uses: SonarSource/vault-action-wrapper@a7fa5fd4a4e4e0f2593f6137c0812cac196cf4ce # 3.7.0
         with:
@@ -321,7 +296,7 @@ jobs:
             development/team/sonarlint/kv/data/sonarcloud-it token | SONARCLOUD_IT_TOKEN;
 
       - name: Vault (SonarQube Server test license)
-        if: ${{ matrix.server_test_class }}
+        if: ${{ matrix.suite == 'server' }}
         id: vault_server
         uses: SonarSource/vault-action-wrapper@a7fa5fd4a4e4e0f2593f6137c0812cac196cf4ce # 3.7.0
         with:
@@ -348,7 +323,7 @@ jobs:
           key: server-maven-fixture-${{ runner.os }}-${{ hashFiles(matrix.server_maven_fixture) }}
 
       - name: Configure Maven for E2E tests
-        if: ${{ startsWith(matrix.test_class, 'Staging') || (matrix.server_maven_fixture && steps.maven_fixture_cache.outputs.cache-hit != 'true') }}
+        if: ${{ matrix.suite == 'cloud' || (matrix.server_maven_fixture && steps.maven_fixture_cache.outputs.cache-hit != 'true') }}
         uses: SonarSource/ci-github-actions/config-maven@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
         with:
           artifactory-reader-role: private-reader
@@ -367,7 +342,7 @@ jobs:
             org.apache.maven.plugins:maven-dependency-plugin:3.10.0:go-offline verify >/dev/null 2>&1
 
       - name: Restore SonarQube Server 2025.1 distribution
-        if: ${{ matrix.server_test_class && contains(matrix.server_versions || '2025.1.0.102418 DEV', '2025.1.0.102418') }}
+        if: ${{ matrix.suite == 'server' }}
         uses: SonarSource/gh-action_cache@10fff0296bfc17164fb1ed6473f7238df3430ebf # v1.7.5
         with:
           backend: s3
@@ -376,7 +351,7 @@ jobs:
           key: sqs-enterprise-2025.1.0.102418
 
       - name: Restore SonarQube Server DEV distribution
-        if: ${{ matrix.server_test_class && contains(matrix.server_versions || '2025.1.0.102418 DEV', 'DEV') && needs.prepare-server-cache.outputs.dev_version != '' }}
+        if: ${{ matrix.suite == 'server' && needs.prepare-server-cache.outputs.dev_version != '' }}
         uses: SonarSource/gh-action_cache@10fff0296bfc17164fb1ed6473f7238df3430ebf # v1.7.5
         with:
           backend: s3
@@ -392,20 +367,28 @@ jobs:
           path: ${{ github.workspace }}/downloaded-plugin
 
       - name: Run Cloud E2E or transport tests
-        if: ${{ matrix.test_class }}
+        if: ${{ matrix.suite != 'server' }}
         env:
-          TEST_CLASS: ${{ matrix.test_class }}
-          TEST_TASK: ${{ startsWith(matrix.test_class, 'Staging') && 'cloudE2ETests' || 'transportTests' }}
+          TEST_CLASSES: ${{ matrix.test_classes }}
+          TEST_TASK: ${{ matrix.suite == 'cloud' && 'cloudE2ETests' || 'transportTests' }}
           SONARCLOUD_IT_TOKEN: ${{ steps.vault_it_token.outputs.vault && fromJSON(steps.vault_it_token.outputs.vault).SONARCLOUD_IT_TOKEN || '' }}
           DOWNLOADED_JAR_PATH: ${{ github.workspace }}/downloaded-plugin/sonarqube-mcp-server.jar
-        run: ./gradlew --console=plain --no-scan ":its:clean${TEST_TASK^}" ":its:$TEST_TASK" --tests "org.sonarsource.sonarqube.mcp.its.$TEST_CLASS"
+        run: |
+          set -euo pipefail
+          read -r -a classes <<< "$TEST_CLASSES"
+          filters=()
+          for test_class in "${classes[@]}"; do
+            filters+=(--tests "org.sonarsource.sonarqube.mcp.its.$test_class")
+          done
+          ./gradlew --console=plain --no-scan ":its:clean${TEST_TASK^}" ":its:$TEST_TASK" "${filters[@]}"
 
       - name: Run SonarQube Server E2E tests
-        if: ${{ !cancelled() && matrix.server_test_class && steps.download_jar.outcome == 'success' }}
+        if: ${{ !cancelled() && matrix.suite == 'server' && steps.download_jar.outcome == 'success' }}
         env:
           SQS_LICENSE_TOKEN: ${{ fromJSON(steps.vault_server.outputs.vault || '{}').SQS_LICENSE_TOKEN }}
-          SERVER_TEST_CLASS: ${{ matrix.server_test_class }}
-          SERVER_VERSIONS: ${{ matrix.server_versions || '2025.1.0.102418 DEV' }}
+          TEST_CLASSES: ${{ matrix.test_classes }}
+          MIN_VERSION_TEST_CLASS: ${{ matrix.min_version_test_class }}
+          DEV_VERSION_TEST_CLASS: ${{ matrix.dev_version_test_class }}
           SQS_DEV_VERSION: ${{ needs.prepare-server-cache.outputs.dev_version }}
           MCP_SERVER_IT_MAVEN_REPOSITORY: ${{ matrix.server_maven_fixture && format('{0}/build/it-cache/maven-{1}', github.workspace, hashFiles(matrix.server_maven_fixture)) || '' }}
           DOWNLOADED_JAR_PATH: ${{ github.workspace }}/downloaded-plugin/sonarqube-mcp-server.jar
@@ -425,23 +408,33 @@ jobs:
             "orchestrator.artifactory.url=${ARTIFACTORY_RESOLVE_URL:-$ARTIFACTORY_URL}" \
             "orchestrator.artifactory.accessToken=$ARTIFACTORY_ACCESS_TOKEN" > "$MCP_SERVER_IT_ORCHESTRATOR_CONFIG"
           unset SQS_LICENSE_TOKEN
-          read -r -a versions <<< "$SERVER_VERSIONS"
-          if [[ " ${versions[*]} " == *" $min_version "* && ! -f "$MCP_SERVER_IT_DISTRIBUTION" ]]; then
+          if [[ ! -f "$MCP_SERVER_IT_DISTRIBUTION" ]]; then
             mkdir -p "$(dirname "$MCP_SERVER_IT_DISTRIBUTION")"
             curl --fail --silent --show-error --location --retry 3 \
               -o "$MCP_SERVER_IT_DISTRIBUTION" "https://binaries.sonarsource.com/CommercialDistribution/sonarqube-enterprise/$archive"
           fi
-          if [[ " ${versions[*]} " == *" DEV "* && -n "$SQS_DEV_VERSION" ]]; then
+          if [[ -n "$SQS_DEV_VERSION" ]]; then
             dev_zip="$GITHUB_WORKSPACE/build/it-cache/sqs-dev/sonarqube-enterprise-${SQS_DEV_VERSION}.zip"
             if [[ -f "$dev_zip" ]]; then
               export MCP_SERVER_IT_DEV_DISTRIBUTION="$dev_zip"
             fi
           fi
           status=0
-          for version in "${versions[@]}"; do
+          for version in "$min_version" DEV; do
+            version_classes="$TEST_CLASSES"
+            if [[ "$version" == "$min_version" ]]; then
+              version_classes+=" $MIN_VERSION_TEST_CLASS"
+            else
+              version_classes+=" $DEV_VERSION_TEST_CLASS"
+            fi
+            read -r -a classes <<< "$version_classes"
+            filters=()
+            for test_class in "${classes[@]}"; do
+              filters+=(--tests "org.sonarsource.sonarqube.mcp.its.$test_class")
+            done
             version_status=0
             ./gradlew --console=plain --no-scan :its:cleanServerE2ETests :its:serverE2ETests "-PserverItVersion=$version" \
-              --tests "org.sonarsource.sonarqube.mcp.its.$SERVER_TEST_CLASS" || version_status=$?
+              "${filters[@]}" || version_status=$?
             results_dir="its/build/test-results/serverE2ETests-$version"
             reports_dir="its/build/reports/tests/serverE2ETests-$version"
             rm -rf "$results_dir" "$reports_dir"

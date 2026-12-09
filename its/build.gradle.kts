@@ -209,7 +209,8 @@ tasks.register<Test>("transportTests") {
     description = "Runs the transport and proxy container tests"
     group = "verification"
     configurePackagedMcpTests()
-    include("**/StdioTransportITest.class", "**/HttpTransportITest.class", "**/ProxiedServerITest.class")
+    include("**/*ITest.class")
+    exclude("**/Staging*ITest.class", "**/Server*ITest.class")
 }
 
 tasks.register<Test>("serverE2ETests") {
