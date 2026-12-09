@@ -508,9 +508,13 @@ jobs:
 
   promote:
     needs: [build, integration, pr-changes]
+    # The Promote action only supports manual runs on the default, maintenance and dogfood branches.
     if: >-
-      ${{ !cancelled() && needs.build.result == 'success' && (needs.integration.result == 'success'
-        || (needs.integration.result == 'skipped' && needs.pr-changes.result == 'success' && needs.pr-changes.outputs.docs_only == 'true')) }}
+      ${{ !cancelled() && needs.build.result == 'success'
+        && (github.event_name != 'workflow_dispatch' || github.ref_name == github.event.repository.default_branch
+          || startsWith(github.ref_name, 'branch-') || startsWith(github.ref_name, 'dogfood-on-'))
+        && (needs.integration.result == 'success' || (needs.integration.result == 'skipped'
+          && needs.pr-changes.result == 'success' && needs.pr-changes.outputs.docs_only == 'true')) }}
     runs-on: sonar-xs
     name: Promote
     steps:
