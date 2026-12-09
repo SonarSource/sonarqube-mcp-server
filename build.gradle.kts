@@ -291,6 +291,7 @@ sonar {
 		property("sonar.links.scm", "https://github.com/SonarSource/sonarqube-mcp-server")
 		property("sonar.links.issue", "https://jira.sonarsource.com/browse/MCP")
 		property("sonar.exclusions", "**/build/**/*")
+		property("sonar.sca.exclusions", "its/projects/**")
 		property("sonar.coverage.exclusions", "**/ManagedStdioClientTransport.java,**/StdioServerTransportProvider.java")
 	}
 }
