@@ -21,7 +21,7 @@ jobs:
     permissions:
       id-token: write
       contents: write
-    uses: SonarSource/gh-action_release/.github/workflows/main.yaml@bf4faffefea8fce5e434a3b185d2ac03fba5592c # 7.7.1
+    uses: SonarSource/gh-action_release/.github/workflows/main.yaml@d388decd4eeaac016227e6e0bb8d1fc1cd8c71d2 # 7.12.0
     with:
       version: ${{ inputs.version }}
       publishToBinaries: true
