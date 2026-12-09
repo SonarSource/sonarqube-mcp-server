@@ -26,6 +26,9 @@ These suites run separately from `./gradlew test` and `./gradlew build`.
 
 ## CI and test data
 
+The Build workflow skips E2E and transport tests for documentation-only PRs.
+Run the workflow manually on your branch to run those tests for a documentation change.
+
 CI fetches the Cloud credential from Vault and tests the published build.
 Suites that write to staging provision private test resources and remove them
 during teardown. A cancelled or killed job can leave them behind. Disposable

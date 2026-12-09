@@ -24,6 +24,40 @@ env:
   CACHE_BACKEND: s3
 
 jobs:
+  pr-changes:
+    if: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
+    runs-on: sonar-xs
+    name: Check PR Paths
+    permissions:
+      contents: read
+    outputs:
+      docs_only: ${{ steps.paths.outputs.docs_only }}
+    steps:
+      - id: paths
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8.0.0
+        with:
+          script: |
+            const { base, head } = context.payload.pull_request;
+            const isDocumentation = (path) => [
+              'AGENTS.md', 'README.md', 'its/AGENTS.md', 'its/README.md', 'src/AGENTS.md',
+              'src/main/AGENTS.md', 'src/test/AGENTS.md',
+            ].includes(path) || /^docs\/.+\.md$/.test(path) || /^src\/main\/java\/.+\/AGENTS\.md$/.test(path);
+
+            try {
+              // The first page includes up to 300 files regardless of the commit page size.
+              const { data: { files } } = await github.rest.repos.compareCommitsWithBasehead({
+                ...context.repo, basehead: `${base.sha}...${head.sha}`, per_page: 1,
+              });
+              if (!files?.length || files.length >= 300) {
+                return;
+              }
+              const docsOnly = files.every(({ filename, previous_filename, status }) =>
+                isDocumentation(filename) && (previous_filename ? isDocumentation(previous_filename) : !['renamed', 'copied'].includes(status)));
+              core.setOutput('docs_only', docsOnly);
+            } catch {
+              core.warning('Could not verify the complete PR diff. Running all test suites.');
+            }
+
   build:
     # The Build job and its dependent jobs use Vault credentials.
     if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
@@ -74,7 +108,10 @@ jobs:
           if-no-files-found: error
 
   prepare-server-cache:
-    if: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+    needs: pr-changes
+    if: >-
+      ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+        && (needs.pr-changes.result != 'success' || needs.pr-changes.outputs.docs_only != 'true') }}
     runs-on: sonar-s
     name: Prepare Server E2E Caches
     outputs:
@@ -219,8 +256,10 @@ jobs:
             org.apache.maven.plugins:maven-dependency-plugin:3.10.0:go-offline verify >/dev/null 2>&1
 
   integration:
-    needs: [build, prepare-server-cache]
-    if: ${{ !cancelled() && needs.build.result == 'success' }}
+    needs: [build, prepare-server-cache, pr-changes]
+    if: >-
+      ${{ !cancelled() && needs.build.result == 'success'
+        && (needs.pr-changes.result != 'success' || needs.pr-changes.outputs.docs_only != 'true') }}
     runs-on: sonar-m-docker
     name: >-
       ${{ startsWith(matrix.test_class, 'Staging') && (matrix.server_test_class && 'E2E - Cloud + Server' || 'E2E - Cloud')
@@ -468,7 +507,10 @@ jobs:
           if-no-files-found: warn
 
   promote:
-    needs: [build, integration]
+    needs: [build, integration, pr-changes]
+    if: >-
+      ${{ !cancelled() && needs.build.result == 'success' && (needs.integration.result == 'success'
+        || (needs.integration.result == 'skipped' && needs.pr-changes.result == 'success' && needs.pr-changes.outputs.docs_only == 'true')) }}
     runs-on: sonar-xs
     name: Promote
     steps:
