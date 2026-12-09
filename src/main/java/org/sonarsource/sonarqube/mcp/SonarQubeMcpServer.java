@@ -198,7 +198,7 @@ public class SonarQubeMcpServer implements ServerApiProvider {
     initializeBasicServicesAndTools();
   }
 
-  public void start() {
+  public synchronized void start() {
     if (httpServerManager != null) {
       httpServerManager.startServer().join();
       var enabledTools = toolCatalog.enabledTools();
@@ -559,7 +559,8 @@ public class SonarQubeMcpServer implements ServerApiProvider {
     return new ServerApi(serverApiHelper, isSonarQubeCloud);
   }
 
-  public void shutdown() {
+  // The JVM hook must wait if the stdio callback is already cleaning up.
+  public synchronized void shutdown() {
     if (isShutdown) {
       return;
     }

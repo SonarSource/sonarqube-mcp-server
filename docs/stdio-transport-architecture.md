@@ -54,6 +54,12 @@ This document focuses on the **Stdio Transport**.
 └─────────────────────────────────────────────────────┘
 ```
 
+The local stdio provider is based on MCP Java SDK v2.2.0 and uses its bounded
+UTF-8 input handling and protocol negotiation. On stdin termination, the provider
+runs SonarQube cleanup before disposing the reader thread. The JVM shutdown hook
+shares the same cleanup path. A stalled graceful session close triggers forced
+close after 10 seconds.
+
 ## Communication Flow
 
 ### 1. Server Startup
