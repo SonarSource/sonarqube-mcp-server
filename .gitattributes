@@ -1,3 +1,5 @@
 /gradlew text eol=lf
 *.bat text eol=crlf
 *.jar binary
+
+/third-party/mcp-java-sdk/StdioServerTransportProvider.java.upstream -text whitespace=-blank-at-eol
