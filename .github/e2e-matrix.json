@@ -1,0 +1,121 @@
+{
+  "include": [
+    {
+      "name": "Transport",
+      "suite": "transport"
+    },
+    {
+      "name": "E2E - Cloud - 1",
+      "suite": "cloud",
+      "test_classes": [
+        "StagingPullRequestsITest",
+        "StagingArchitectureWritesITest",
+        "StagingFileCoverageITest",
+        "StagingVortexDependencyITest",
+        "StagingVortexNavigationITest",
+        "StagingCatalogITest"
+      ]
+    },
+    {
+      "name": "E2E - Cloud - 2",
+      "suite": "cloud",
+      "test_classes": [
+        "StagingArchitectureFindingsITest",
+        "StagingSourceITest",
+        "StagingDependencyRisksITest",
+        "StagingDuplicationITest",
+        "StagingConnectedAnalysisITest",
+        "StagingEnterpriseITest",
+        "StagingAgenticReadinessITest"
+      ]
+    },
+    {
+      "name": "E2E - Cloud - 3",
+      "suite": "cloud",
+      "test_classes": [
+        "StagingVortexArchitectureITest",
+        "StagingIssueTriageITest",
+        "StagingVortexITest",
+        "StagingArchitectureITest",
+        "StagingProjectITest",
+        "StagingWebhooksITest"
+      ]
+    },
+    {
+      "name": "E2E - Server - Pull Requests and Vortex",
+      "suite": "server",
+      "test_classes": [
+        "ServerPullRequestsITest"
+      ],
+      "server_maven_fixture": "its/projects/mcp-staging-java/pom.xml",
+      "min_version_test_classes": [
+        "ServerVortexAvailabilityITest"
+      ]
+    },
+    {
+      "name": "E2E - Server - Issue Triage and Architecture Findings",
+      "suite": "server",
+      "test_classes": [
+        "ServerIssueTriageITest"
+      ],
+      "server_maven_fixture": "its/projects/mcp-staging-java/pom.xml",
+      "dev_version_test_classes": [
+        "ServerArchitectureFindingsITest"
+      ]
+    },
+    {
+      "name": "E2E - Server - Hotspots and Dependency Risks",
+      "suite": "server",
+      "test_classes": [
+        "ServerHotspotsITest",
+        "ServerDependencyRisksITest"
+      ],
+      "server_maven_fixture": "its/src/test/resources/server-hotspot-fixture/pom.xml"
+    },
+    {
+      "name": "E2E - Server - Source and Catalog",
+      "suite": "server",
+      "test_classes": [
+        "ServerSourceITest",
+        "ServerCatalogITest"
+      ],
+      "server_maven_fixture": "its/projects/mcp-staging-java/pom.xml"
+    },
+    {
+      "name": "E2E - Server - Duplication and Portfolios",
+      "suite": "server",
+      "test_classes": [
+        "ServerDuplicationITest",
+        "ServerPortfoliosITest"
+      ],
+      "server_maven_fixture": "its/projects/mcp-staging-java/pom.xml"
+    },
+    {
+      "name": "E2E - Server - Project and Webhooks",
+      "suite": "server",
+      "test_classes": [
+        "ServerProjectITest",
+        "ServerWebhooksITest"
+      ],
+      "server_maven_fixture": "its/projects/mcp-staging-java/pom.xml"
+    },
+    {
+      "name": "E2E - Server - System and Architecture",
+      "suite": "server",
+      "test_classes": [
+        "ServerSystemToolsITest",
+        "ServerArchitectureITest"
+      ],
+      "server_maven_fixture": "its/projects/mcp-staging-java/pom.xml"
+    },
+    {
+      "name": "E2E - Server - File Coverage and Connected Analysis",
+      "suite": "server",
+      "test_classes": [
+        "ServerFileCoverageITest",
+        "ServerConnectedAnalysisITest"
+      ],
+      "server_maven_fixture": "its/projects/mcp-staging-java/pom.xml"
+    }
+  ]
+}
