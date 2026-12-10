@@ -23,6 +23,8 @@ final class HotspotTestSupport {
   private static final Gson GSON = new GsonBuilder().disableHtmlEscaping().create();
   static final String DEPRECATION_NOTICE_JSON = GSON.toJson(HotspotDeprecation.DEPRECATION_NOTICE);
   static final String DEPRECATION_NOTICE_WITHOUT_ISSUES_JSON = GSON.toJson(HotspotDeprecation.DEPRECATION_NOTICE_WITHOUT_ISSUES);
+  static final String EMPTY_RESULT_HINT_JSON = GSON.toJson(HotspotDeprecation.EMPTY_RESULT_HINT);
+  static final String EMPTY_RESULT_HINT_WITHOUT_ISSUES_JSON = GSON.toJson(HotspotDeprecation.EMPTY_RESULT_HINT_WITHOUT_ISSUES);
 
   private HotspotTestSupport() {
     // utility class

@@ -19,6 +19,7 @@ package org.sonarsource.sonarqube.mcp.tools;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Supplier;
 import org.sonarsource.sonarqube.mcp.SonarQubeVersionChecker;
@@ -42,6 +43,7 @@ import org.sonarsource.sonarqube.mcp.tools.duplications.GetDuplicationsTool;
 import org.sonarsource.sonarqube.mcp.tools.duplications.SearchDuplicatedFilesTool;
 import org.sonarsource.sonarqube.mcp.tools.enterprises.ListEnterprisesTool;
 import org.sonarsource.sonarqube.mcp.tools.hotspots.ChangeSecurityHotspotStatusTool;
+import org.sonarsource.sonarqube.mcp.tools.hotspots.HotspotDeprecation;
 import org.sonarsource.sonarqube.mcp.tools.hotspots.SearchSecurityHotspotsTool;
 import org.sonarsource.sonarqube.mcp.tools.hotspots.ShowSecurityHotspotTool;
 import org.sonarsource.sonarqube.mcp.tools.issues.ChangeIssueStatusTool;
@@ -78,20 +80,28 @@ public final class ToolCatalog {
   private final List<Tool> supportedTools = new ArrayList<>();
   private final List<Tool> enabledTools;
 
-  public ToolCatalog(McpServerLaunchConfiguration configuration, Resolution resolution, ServerApiProvider provider,
-    SonarQubeVersionChecker versionChecker, BackendService backendService, CompletableFuture<Void> initializationFuture, List<Tool> proxiedTools) {
+  public record Dependencies(
+    ServerApiProvider provider,
+    SonarQubeVersionChecker versionChecker,
+    BackendService backendService,
+    CompletableFuture<Void> initializationFuture,
+    List<Tool> proxiedTools,
+    Supplier<Set<ToolCategory>> enabledToolsetsSupplier) {
+  }
+
+  public ToolCatalog(McpServerLaunchConfiguration configuration, Resolution resolution, Dependencies dependencies) {
     this.configuration = configuration;
     this.capabilities = resolution.capabilities();
     this.transport = configuration.getTransportMode();
-    registerTools(resolution, provider, versionChecker, backendService, initializationFuture, proxiedTools);
+    registerTools(resolution, dependencies);
     enabledTools = filterEnabled(supportedTools);
 
     var filterReason = configuration.isReadOnlyMode() ? "category and read-only filtering" : "category filtering";
     LOG.info("All tools loaded: " + enabledTools.size() + " tools after " + filterReason);
   }
 
-  private void registerTools(Resolution resolution, ServerApiProvider provider, SonarQubeVersionChecker versionChecker,
-    BackendService backendService, CompletableFuture<Void> initializationFuture, List<Tool> proxiedTools) {
+  private void registerTools(Resolution resolution, Dependencies dependencies) {
+    var provider = dependencies.provider();
     var projectKey = configuration.getProjectKey();
     var cloud = configuration.isSonarQubeCloud();
     register(new ListEnterprisesTool(provider));
@@ -104,11 +114,11 @@ public final class ToolCatalog {
     register(new ChangeIssueStatusTool(provider));
     register(new SearchMyProjectsTool(provider, cloud));
     register(new SearchIssuesTool(provider, cloud));
-    var hotspotsMigratedToIssues = capabilities.hotspotsMigratedToIssues();
-    var issuesToolsetEnabled = configuration.isToolCategoryEnabled(ToolCategory.ISSUES);
-    register(new SearchSecurityHotspotsTool(provider, hotspotsMigratedToIssues, issuesToolsetEnabled));
-    register(new ShowSecurityHotspotTool(provider, hotspotsMigratedToIssues, issuesToolsetEnabled));
-    register(new ChangeSecurityHotspotStatusTool(provider, hotspotsMigratedToIssues, issuesToolsetEnabled));
+    var startupHotspotDeprecation = HotspotDeprecation.resolve(capabilities, configuration::isToolCategoryEnabled);
+    var runtimeHotspotDeprecation = runtimeHotspotDeprecation(dependencies.enabledToolsetsSupplier());
+    register(new SearchSecurityHotspotsTool(provider, startupHotspotDeprecation, runtimeHotspotDeprecation));
+    register(new ShowSecurityHotspotTool(provider, startupHotspotDeprecation, runtimeHotspotDeprecation));
+    register(new ChangeSecurityHotspotStatusTool(provider, startupHotspotDeprecation, runtimeHotspotDeprecation));
     register(new ProjectStatusTool(provider));
     register(new ShowRuleTool(provider, cloud));
     register(new ListQualityGatesTool(provider, cloud));
@@ -127,8 +137,8 @@ public final class ToolCatalog {
     register(new ListPullRequestsTool(provider, projectKey));
     register(new ListBranchesTool(provider, cloud, projectKey));
     ArchitectureTools.create(provider, cloud, projectKey).forEach(this::register);
-    register(new SearchDependencyRisksTool(provider, versionChecker, projectKey, cloud));
-    proxiedTools.forEach(this::register);
+    register(new SearchDependencyRisksTool(provider, dependencies.versionChecker(), projectKey, cloud));
+    dependencies.proxiedTools().forEach(this::register);
 
     register(new StartAgenticReadinessAssessmentTool(provider, projectKey));
     register(new GetAgenticReadinessAssessmentTool(provider));
@@ -138,7 +148,15 @@ public final class ToolCatalog {
       () -> new RunAdvancedCodeAnalysisTool(provider, projectKey, Objects.requireNonNull(configuration.getWorkspacePath()), cloud));
     register(AnalyzeFileListTool.REGISTRATION_AVAILABILITY, () -> new AnalyzeFileListTool(Objects.requireNonNull(resolution.bridgeClient())));
     register(ToggleAutomaticAnalysisTool.REGISTRATION_AVAILABILITY, () -> new ToggleAutomaticAnalysisTool(Objects.requireNonNull(resolution.bridgeClient())));
-    register(new AnalyzeCodeSnippetTool(backendService, provider, initializationFuture, projectKey, configuration.getWorkspacePath(), cloud));
+    register(new AnalyzeCodeSnippetTool(dependencies.backendService(), provider, dependencies.initializationFuture(), projectKey,
+      configuration.getWorkspacePath(), cloud));
+  }
+
+  private Supplier<HotspotDeprecation> runtimeHotspotDeprecation(Supplier<Set<ToolCategory>> enabledToolsetsSupplier) {
+    if (!capabilities.hotspotsMigratedToIssues()) {
+      return () -> HotspotDeprecation.NONE;
+    }
+    return () -> HotspotDeprecation.resolve(capabilities, enabledToolsetsSupplier.get()::contains);
   }
 
   private void register(Tool tool) {

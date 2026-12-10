@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
@@ -167,8 +168,9 @@ class ToolCatalogTest {
   private ToolCatalog catalog(Map<String, String> overrides, ToolCapabilities capabilities, List<Tool> proxiedTools) {
     var environment = new HashMap<>(Map.of("STORAGE_PATH", storage.toString(), "SONARQUBE_TOKEN", "test-token", "SONARQUBE_URL", "http://localhost:9000"));
     environment.putAll(overrides);
-    return new ToolCatalog(new McpServerLaunchConfiguration(environment), new Resolution(capabilities, null), provider,
-      mock(SonarQubeVersionChecker.class), backend, CompletableFuture.completedFuture(null), proxiedTools);
+    var dependencies = new ToolCatalog.Dependencies(provider, mock(SonarQubeVersionChecker.class), backend,
+      CompletableFuture.completedFuture(null), proxiedTools, Set::of);
+    return new ToolCatalog(new McpServerLaunchConfiguration(environment), new Resolution(capabilities, null), dependencies);
   }
 
   private static Tool tool(String name, ToolAvailability availability, Boolean readOnly) {

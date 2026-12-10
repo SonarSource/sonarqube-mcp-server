@@ -21,7 +21,7 @@ import java.util.List;
 
 public record SearchResponse(Paging paging, List<Hotspot> hotspots, List<Component> components) {
 
-  public record Paging(Integer pageIndex, Integer pageSize, Integer total) {
+  public record Paging(@Nullable Integer pageIndex, Integer pageSize, @Nullable Integer total) {
   }
 
   public record Hotspot(String key, String component, String project, String securityCategory, String vulnerabilityProbability,

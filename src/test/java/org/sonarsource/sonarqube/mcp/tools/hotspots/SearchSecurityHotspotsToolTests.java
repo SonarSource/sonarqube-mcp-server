@@ -16,18 +16,33 @@
  */
 package org.sonarsource.sonarqube.mcp.tools.hotspots;
 
-import io.modelcontextprotocol.spec.McpSchema;
 import com.github.tomakehurst.wiremock.http.Body;
+import com.google.gson.Gson;
+import com.google.gson.JsonParser;
+import io.modelcontextprotocol.spec.McpSchema;
+import jakarta.annotation.Nullable;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Nested;
+import org.junit.jupiter.api.io.TempDir;
+import org.sonarsource.sonarqube.mcp.SonarQubeMcpServer;
 import org.sonarsource.sonarqube.mcp.harness.ReceivedRequest;
 import org.sonarsource.sonarqube.mcp.harness.SonarQubeMcpServerTest;
 import org.sonarsource.sonarqube.mcp.harness.SonarQubeMcpServerTestHarness;
 import org.sonarsource.sonarqube.mcp.serverapi.hotspots.HotspotsApi;
+import org.sonarsource.sonarqube.mcp.serverapi.system.SystemApi;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
+import static com.github.tomakehurst.wiremock.client.WireMock.okJson;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.sonarsource.sonarqube.mcp.harness.SonarQubeMcpTestClient.assertResultEquals;
 
@@ -248,6 +263,26 @@ class SearchSecurityHotspotsToolTests {
           },
           "deprecationNotice" : %s
         }""".formatted(HotspotTestSupport.DEPRECATION_NOTICE_JSON));
+    }
+
+    @SonarQubeMcpServerTest
+    void it_should_include_empty_result_hint_and_deprecation_notice_when_no_hotspots_found(SonarQubeMcpServerTestHarness harness) {
+      harness.getMockSonarQubeServer().stubFor(get(HotspotsApi.SEARCH_PATH + "?projectKey=my-project")
+        .willReturn(okJson(EMPTY_SEARCH_RESPONSE)));
+      harness.getMockSonarQubeServer().stubFor(get(HotspotsApi.SEARCH_PATH + "?hotspots=migrated-key")
+        .willReturn(okJson(EMPTY_SEARCH_RESPONSE)));
+      var mcpClient = harness.newClient(Map.of("SONARQUBE_ORG", "org"));
+
+      var byProject = mcpClient.callTool(SearchSecurityHotspotsTool.TOOL_NAME,
+        Map.of(SearchSecurityHotspotsTool.PROJECT_KEY_PROPERTY, "my-project"));
+      var byHotspotKeys = mcpClient.callTool(SearchSecurityHotspotsTool.TOOL_NAME,
+        Map.of(SearchSecurityHotspotsTool.HOTSPOT_KEYS_PROPERTY, List.of("migrated-key")));
+
+      var expected = expectedEmptyResultJson(1, 100, 0,
+        HotspotTestSupport.DEPRECATION_NOTICE_JSON, HotspotTestSupport.EMPTY_RESULT_HINT_JSON);
+      assertResultEquals(byProject, expected);
+      assertResultEquals(byHotspotKeys, expected);
+      assertThat(harness.getMockSonarQubeServer().countRequestsContaining(SystemApi.STATUS_PATH)).isZero();
     }
   }
 
@@ -473,6 +508,46 @@ class SearchSecurityHotspotsToolTests {
     }
 
     @SonarQubeMcpServerTest
+    void it_should_omit_empty_result_hint_when_empty_page_has_non_zero_total(SonarQubeMcpServerTestHarness harness) {
+      harness.getMockSonarQubeServer().stubFor(get(HotspotsApi.SEARCH_PATH + "?project=my-project&p=4&ps=50")
+        .willReturn(okJson("{\"paging\":{\"pageIndex\":4,\"pageSize\":50,\"total\":150},\"hotspots\":[],\"components\":[]}")));
+      var mcpClient = harness.newClient(Map.of("SONARQUBE_VERSION", "2026.5"));
+
+      var result = mcpClient.callTool(SearchSecurityHotspotsTool.TOOL_NAME, Map.of(
+        SearchSecurityHotspotsTool.PROJECT_KEY_PROPERTY, "my-project",
+        SearchSecurityHotspotsTool.PAGE_INDEX_PROPERTY, 4,
+        SearchSecurityHotspotsTool.PAGE_SIZE_PROPERTY, 50));
+
+      assertResultEquals(result, expectedEmptyResultJson(4, 50, 150, HotspotTestSupport.DEPRECATION_NOTICE_JSON, null));
+    }
+
+    @SonarQubeMcpServerTest
+    void it_should_include_empty_result_hint_when_total_is_missing_on_first_page(SonarQubeMcpServerTestHarness harness) {
+      harness.getMockSonarQubeServer().stubFor(get(HotspotsApi.SEARCH_PATH + "?project=my-project")
+        .willReturn(okJson("{\"paging\":{\"pageIndex\":1,\"pageSize\":100},\"hotspots\":[],\"components\":[]}")));
+      var mcpClient = harness.newClient(Map.of("SONARQUBE_VERSION", "2026.5"));
+
+      var result = mcpClient.callTool(SearchSecurityHotspotsTool.TOOL_NAME,
+        Map.of(SearchSecurityHotspotsTool.PROJECT_KEY_PROPERTY, "my-project"));
+
+      assertResultEquals(result, expectedEmptyResultJson(1, 100, null,
+        HotspotTestSupport.DEPRECATION_NOTICE_JSON, HotspotTestSupport.EMPTY_RESULT_HINT_JSON));
+    }
+
+    @SonarQubeMcpServerTest
+    void it_should_omit_empty_result_hint_when_total_is_missing_on_later_page(SonarQubeMcpServerTestHarness harness) {
+      harness.getMockSonarQubeServer().stubFor(get(HotspotsApi.SEARCH_PATH + "?project=my-project&p=2")
+        .willReturn(okJson("{\"paging\":{\"pageIndex\":2,\"pageSize\":100},\"hotspots\":[],\"components\":[]}")));
+      var mcpClient = harness.newClient(Map.of("SONARQUBE_VERSION", "2026.5"));
+
+      var result = mcpClient.callTool(SearchSecurityHotspotsTool.TOOL_NAME, Map.of(
+        SearchSecurityHotspotsTool.PROJECT_KEY_PROPERTY, "my-project",
+        SearchSecurityHotspotsTool.PAGE_INDEX_PROPERTY, 2));
+
+      assertResultEquals(result, expectedEmptyResultJson(2, 100, null, HotspotTestSupport.DEPRECATION_NOTICE_JSON, null));
+    }
+
+    @SonarQubeMcpServerTest
     void it_should_advise_enabling_issues_toolset_when_issues_disabled(SonarQubeMcpServerTestHarness harness) {
       assertEmptySearchDeprecation(harness, Map.of("SONARQUBE_TOOLSETS", "security-hotspots"), true, false);
     }
@@ -488,7 +563,84 @@ class SearchSecurityHotspotsToolTests {
     }
   }
 
+  @Nested
+  class OverHttp {
+
+    @SonarQubeMcpServerTest
+    void it_should_adapt_hotspot_deprecation_and_hint_for_per_request_toolsets_header(SonarQubeMcpServerTestHarness harness,
+      @TempDir Path storage) throws Exception {
+      var mockServer = harness.getMockSonarQubeServer();
+      var environment = Map.of(
+        "STORAGE_PATH", storage.toString(),
+        "SONARQUBE_TRANSPORT", "http",
+        "SONARQUBE_HTTP_PORT", "0",
+        "SONARQUBE_VERSION", "2026.5",
+        "SONARQUBE_URL", mockServer.baseUrl(),
+        "TELEMETRY_DISABLED", "true");
+      harness.prepareMockWebServer(environment);
+      mockServer.stubFor(get(HotspotsApi.SEARCH_PATH + "?project=my-project")
+        .withHeader("Authorization", equalTo("Bearer request-token"))
+        .willReturn(okJson(EMPTY_SEARCH_RESPONSE)));
+      mockServer.stubFor(get(HotspotsApi.SHOW_PATH + "?hotspot=AXJMFm6ERa2AinNL_0fP")
+        .withHeader("Authorization", equalTo("Bearer request-token"))
+        .willReturn(okJson(MINIMAL_SHOW_RESPONSE)));
+      mockServer.stubFor(post(HotspotsApi.CHANGE_STATUS_PATH)
+        .withHeader("Authorization", equalTo("Bearer request-token"))
+        .willReturn(aResponse().withStatus(200)));
+
+      var server = new SonarQubeMcpServer(environment);
+      try (var client = HttpClient.newHttpClient()) {
+        server.start();
+        server.waitForInitialization();
+        var serverUrl = server.getHttpServerUrl();
+
+        var narrowedSearch = callToolOverHttp(client, serverUrl, "security-hotspots", SearchSecurityHotspotsTool.TOOL_NAME,
+          Map.of(SearchSecurityHotspotsTool.PROJECT_KEY_PROPERTY, "my-project"));
+        assertThat(JsonParser.parseString(narrowedSearch)).isEqualTo(JsonParser.parseString(expectedEmptyResultJson(1, 100, 0,
+          HotspotTestSupport.DEPRECATION_NOTICE_WITHOUT_ISSUES_JSON, HotspotTestSupport.EMPTY_RESULT_HINT_WITHOUT_ISSUES_JSON)));
+        assertThat(narrowedSearch).doesNotContain("search_sonar_issues_in_projects");
+
+        var narrowedShow = callToolOverHttp(client, serverUrl, "security-hotspots", ShowSecurityHotspotTool.TOOL_NAME,
+          Map.of(ShowSecurityHotspotTool.HOTSPOT_KEY_PROPERTY, "AXJMFm6ERa2AinNL_0fP"));
+        assertThat(narrowedShow).contains(HotspotTestSupport.DEPRECATION_NOTICE_WITHOUT_ISSUES_JSON)
+          .doesNotContain("search_sonar_issues_in_projects");
+
+        var narrowedChange = callToolOverHttp(client, serverUrl, "security-hotspots", ChangeSecurityHotspotStatusTool.TOOL_NAME,
+          Map.of(ChangeSecurityHotspotStatusTool.HOTSPOT_KEY_PROPERTY, "AXJMFm6ERa2AinNL_0fP",
+            ChangeSecurityHotspotStatusTool.STATUS_PROPERTY, "TO_REVIEW"));
+        assertThat(narrowedChange).contains(HotspotTestSupport.DEPRECATION_NOTICE_WITHOUT_ISSUES_JSON)
+          .doesNotContain("search_sonar_issues_in_projects");
+
+        var defaultSearch = callToolOverHttp(client, serverUrl, null, SearchSecurityHotspotsTool.TOOL_NAME,
+          Map.of(SearchSecurityHotspotsTool.PROJECT_KEY_PROPERTY, "my-project"));
+        assertThat(JsonParser.parseString(defaultSearch)).isEqualTo(JsonParser.parseString(expectedEmptyResultJson(1, 100, 0,
+          HotspotTestSupport.DEPRECATION_NOTICE_JSON, HotspotTestSupport.EMPTY_RESULT_HINT_JSON)));
+
+        var defaultShow = callToolOverHttp(client, serverUrl, null, ShowSecurityHotspotTool.TOOL_NAME,
+          Map.of(ShowSecurityHotspotTool.HOTSPOT_KEY_PROPERTY, "AXJMFm6ERa2AinNL_0fP"));
+        assertThat(defaultShow).contains(HotspotTestSupport.DEPRECATION_NOTICE_JSON);
+
+        var defaultChange = callToolOverHttp(client, serverUrl, null, ChangeSecurityHotspotStatusTool.TOOL_NAME,
+          Map.of(ChangeSecurityHotspotStatusTool.HOTSPOT_KEY_PROPERTY, "AXJMFm6ERa2AinNL_0fP",
+            ChangeSecurityHotspotStatusTool.STATUS_PROPERTY, "TO_REVIEW"));
+        assertThat(defaultChange).contains(HotspotTestSupport.DEPRECATION_NOTICE_JSON);
+
+        assertThat(mockServer.countRequestsContaining(SystemApi.STATUS_PATH)).isEqualTo(1);
+      } finally {
+        server.shutdown();
+      }
+    }
+  }
+
   private static final String EMPTY_SEARCH_RESPONSE = "{\"paging\":{\"pageIndex\":1,\"pageSize\":100,\"total\":0},\"hotspots\":[],\"components\":[]}";
+  private static final String MINIMAL_SHOW_RESPONSE = "{\"key\":\"AXJMFm6ERa2AinNL_0fP\","
+    + "\"component\":{\"key\":\"com.example:project:Service.java\",\"qualifier\":\"FIL\",\"name\":\"Service.java\"},"
+    + "\"project\":{\"key\":\"com.example:project\",\"qualifier\":\"TRK\",\"name\":\"project\"},"
+    + "\"securityCategory\":\"sql-injection\",\"vulnerabilityProbability\":\"HIGH\",\"status\":\"TO_REVIEW\","
+    + "\"message\":\"msg\",\"author\":\"jane\",\"creationDate\":\"2023-05-13T17:55:39+0200\",\"updateDate\":\"2023-05-14T10:20:15+0200\","
+    + "\"flows\":[],\"comments\":[],\"rule\":{\"key\":\"java:S1313\",\"name\":\"Rule\",\"securityCategory\":\"sql-injection\","
+    + "\"vulnerabilityProbability\":\"HIGH\",\"riskDescription\":\"r\",\"vulnerabilityDescription\":\"v\",\"fixRecommendations\":\"f\"},"
+    + "\"canChangeStatus\":true}";
 
   private static void assertEmptySearchDeprecation(SonarQubeMcpServerTestHarness harness, Map<String, String> env, boolean deprecated, boolean issuesEnabled) {
     harness.getMockSonarQubeServer().stubFor(get(HotspotsApi.SEARCH_PATH + "?project=my-project")
@@ -496,16 +648,56 @@ class SearchSecurityHotspotsToolTests {
     var mcpClient = harness.newClient(env);
     var tools = mcpClient.listTools();
     var tool = tools.stream().filter(t -> t.name().equals(SearchSecurityHotspotsTool.TOOL_NAME)).findFirst().orElseThrow();
-    assertThat(tool.description()).isEqualTo(HotspotDeprecation.describe("Search for Security Hotspots in a project.", deprecated, issuesEnabled));
+    var expectedDeprecation = deprecated
+      ? (issuesEnabled ? HotspotDeprecation.WITH_ISSUES : HotspotDeprecation.WITHOUT_ISSUES)
+      : HotspotDeprecation.NONE;
+    assertThat(tool.description()).isEqualTo(expectedDeprecation.describe("Search for Security Hotspots in a project."));
     if (deprecated && !issuesEnabled) {
       assertThat(tools).filteredOn(t -> t.name().contains("hotspot")).hasSize(3)
         .allSatisfy(t -> assertThat(t.description()).contains(HotspotDeprecation.DEPRECATION_NOTICE_WITHOUT_ISSUES).doesNotContain("search_sonar_issues_in_projects"));
     }
     var result = mcpClient.callTool(SearchSecurityHotspotsTool.TOOL_NAME, Map.of(SearchSecurityHotspotsTool.PROJECT_KEY_PROPERTY, "my-project"));
-    var noticeJson = issuesEnabled ? HotspotTestSupport.DEPRECATION_NOTICE_JSON : HotspotTestSupport.DEPRECATION_NOTICE_WITHOUT_ISSUES_JSON;
-    assertResultEquals(result, deprecated
-      ? ("{\"hotspots\":[],\"paging\":{\"pageIndex\":1,\"pageSize\":100,\"total\":0},\"deprecationNotice\":" + noticeJson + "}")
-      : "{\"hotspots\":[],\"paging\":{\"pageIndex\":1,\"pageSize\":100,\"total\":0}}");
+    var expectedNotice = deprecated
+      ? (issuesEnabled ? HotspotTestSupport.DEPRECATION_NOTICE_JSON : HotspotTestSupport.DEPRECATION_NOTICE_WITHOUT_ISSUES_JSON)
+      : null;
+    var expectedHint = deprecated
+      ? (issuesEnabled ? HotspotTestSupport.EMPTY_RESULT_HINT_JSON : HotspotTestSupport.EMPTY_RESULT_HINT_WITHOUT_ISSUES_JSON)
+      : null;
+    assertResultEquals(result, expectedEmptyResultJson(1, 100, 0, expectedNotice, expectedHint));
+    assertThat(harness.getMockSonarQubeServer().countRequestsContaining(SystemApi.STATUS_PATH)).isEqualTo(1);
+  }
+
+  private static String callToolOverHttp(HttpClient client, String serverUrl, @Nullable String toolsetsHeader,
+    String toolName, Map<String, Object> arguments) throws Exception {
+    var payload = new Gson().toJson(Map.of("jsonrpc", "2.0", "id", 1, "method", "tools/call",
+      "params", Map.of("name", toolName, "arguments", arguments)));
+    var builder = HttpRequest.newBuilder(URI.create(serverUrl))
+      .header("Authorization", "Bearer request-token")
+      .header("Content-Type", "application/json")
+      .header("Accept", "application/json, text/event-stream");
+    if (toolsetsHeader != null) {
+      builder.header("SONARQUBE_TOOLSETS", toolsetsHeader);
+    }
+    var response = client.send(builder.POST(HttpRequest.BodyPublishers.ofString(payload)).build(), HttpResponse.BodyHandlers.ofString());
+    assertThat(response.statusCode()).isEqualTo(200);
+    var result = JsonParser.parseString(response.body()).getAsJsonObject().getAsJsonObject("result");
+    assertThat(result.get("isError").getAsBoolean()).isFalse();
+    return result.getAsJsonArray("content").get(0).getAsJsonObject().get("text").getAsString();
+  }
+
+  private static String expectedEmptyResultJson(int pageIndex, int pageSize, @Nullable Integer total,
+    @Nullable String deprecationNoticeJson, @Nullable String hintJson) {
+    var paging = total == null
+      ? "\"pageIndex\":%d,\"pageSize\":%d".formatted(pageIndex, pageSize)
+      : "\"pageIndex\":%d,\"pageSize\":%d,\"total\":%d".formatted(pageIndex, pageSize, total);
+    var json = new StringBuilder("{\"hotspots\":[],\"paging\":{").append(paging).append("}");
+    if (deprecationNoticeJson != null) {
+      json.append(",\"deprecationNotice\":").append(deprecationNoticeJson);
+    }
+    if (hintJson != null) {
+      json.append(",\"hint\":").append(hintJson);
+    }
+    return json.append("}").toString();
   }
 
   private static void assertFallbackWhenApiIsUnavailable(SonarQubeMcpServerTestHarness harness, String projectParam, int statusCode, Map<String, String> env) {
