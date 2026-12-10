@@ -49,12 +49,14 @@ public class SearchSecurityHotspotsTool extends Tool {
   private static final String[] VALID_RESOLUTIONS = {"FIXED", "SAFE", "ACKNOWLEDGED"};
   
   private final ServerApiProvider serverApiProvider;
+  @Nullable
+  private final String deprecationNotice;
 
-  public SearchSecurityHotspotsTool(ServerApiProvider serverApiProvider) {
+  public SearchSecurityHotspotsTool(ServerApiProvider serverApiProvider, boolean hotspotsMigratedToIssues, boolean issuesToolsetEnabled) {
     super(ToolDefinitionBuilder.builder()
       .setName(TOOL_NAME)
       .setTitle("Search SonarQube Security Hotspots")
-      .setDescription("Search for Security Hotspots in a project.")
+      .setDescription(HotspotDeprecation.describe("Search for Security Hotspots in a project.", hotspotsMigratedToIssues, issuesToolsetEnabled))
       .addStringProperty(PROJECT_KEY_PROPERTY, "The key of the project or application to search in. Required unless hotspotKeys is provided.")
       .addArrayProperty(HOTSPOT_KEYS_PROPERTY, "string", "Comma-separated list of specific Security Hotspot keys to retrieve. Required unless projectKey is provided.")
       .addBranchAndPullRequestProperties()
@@ -69,6 +71,7 @@ public class SearchSecurityHotspotsTool extends Tool {
       .build(),
       REGISTRATION_AVAILABILITY);
     this.serverApiProvider = serverApiProvider;
+    this.deprecationNotice = HotspotDeprecation.notice(hotspotsMigratedToIssues, issuesToolsetEnabled);
   }
 
   @Override
@@ -86,7 +89,7 @@ public class SearchSecurityHotspotsTool extends Tool {
 
     var searchParams = extractSearchParams(arguments, branchPullRequest);
     var response = serverApiProvider.get().hotspotsApi().search(searchParams);
-    var toolResponse = buildStructuredContent(response);
+    var toolResponse = buildStructuredContent(response, deprecationNotice);
     return Tool.Result.success(toolResponse);
   }
 
@@ -121,7 +124,7 @@ public class SearchSecurityHotspotsTool extends Tool {
     );
   }
 
-  private static SearchSecurityHotspotsToolResponse buildStructuredContent(SearchResponse response) {
+  private static SearchSecurityHotspotsToolResponse buildStructuredContent(SearchResponse response, @Nullable String deprecationNotice) {
     var hotspots = response.hotspots().stream()
       .map(hotspot -> {
         SearchSecurityHotspotsToolResponse.TextRange textRange = null;
@@ -160,7 +163,7 @@ public class SearchSecurityHotspotsTool extends Tool {
       paging.total()
     );
 
-    return new SearchSecurityHotspotsToolResponse(hotspots, pagingResponse);
+    return new SearchSecurityHotspotsToolResponse(hotspots, pagingResponse, deprecationNotice);
   }
 
 }

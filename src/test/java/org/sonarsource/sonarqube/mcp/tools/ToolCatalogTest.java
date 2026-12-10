@@ -56,7 +56,7 @@ import static org.sonarsource.sonarqube.mcp.tools.ToolCapabilities.AnalysisMode.
 
 class ToolCatalogTest {
 
-  private static final ToolCapabilities SERVER = new ToolCapabilities(false, true, false, false, false, NONE);
+  private static final ToolCapabilities SERVER = new ToolCapabilities(false, true, false, false, false, false, NONE);
   private final ServerApiProvider provider = mock(ServerApiProvider.class);
   private final BackendService backend = mock(BackendService.class);
   @TempDir
@@ -64,7 +64,7 @@ class ToolCatalogTest {
 
   @Test
   void it_should_apply_transport_and_deployment_availability_before_constructing_missing_dependencies() {
-    var capabilities = new ToolCapabilities(false, true, false, false, false, IDE);
+    var capabilities = new ToolCapabilities(false, true, false, false, false, false, IDE);
     var catalog = catalog(Map.of("SONARQUBE_TRANSPORT", "http"), capabilities, List.of());
 
     assertThat(catalog.supportedTools()).extracting(tool -> tool.definition().name())
@@ -98,7 +98,7 @@ class ToolCatalogTest {
       var definition = McpSchema.Tool.builder(name, Map.of("type", "object")).build();
       proxiedTools.add(new ProxiedMcpTool("vortex", name, definition, manager));
     }
-    var capabilities = new ToolCapabilities(true, true, true, true, true, VORTEX);
+    var capabilities = new ToolCapabilities(true, true, true, true, true, true, VORTEX);
     System.setProperty(McpServerLaunchConfiguration.MCP_WORKSPACE_PATH_OVERRIDE_PROPERTY, storage.toString());
     try {
       var defaults = catalog(Map.of("SONARQUBE_IS_CLOUD", "true"), capabilities, proxiedTools);
@@ -156,7 +156,7 @@ class ToolCatalogTest {
   @ParameterizedTest
   @ValueSource(strings = {"analysis", "issues"})
   void it_should_download_analyzers_only_for_enabled_local_analysis(String toolset) {
-    var capabilities = new ToolCapabilities(false, true, false, false, false, LOCAL);
+    var capabilities = new ToolCapabilities(false, true, false, false, false, false, LOCAL);
     var catalog = catalog(Map.of("SONARQUBE_TOOLSETS", toolset, "SONARQUBE_READ_ONLY", "true"), capabilities, List.of());
 
     assertThat(catalog.needsLocalAnalyzers()).isEqualTo(toolset.equals("analysis"));

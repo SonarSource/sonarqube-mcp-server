@@ -33,7 +33,7 @@ import static org.sonarsource.sonarqube.mcp.tools.ToolCapabilities.AnalysisMode.
 
 class ToolAvailabilityTest {
 
-  private static final ToolCapabilities SERVER = new ToolCapabilities(false, false, false, false, false, NONE);
+  private static final ToolCapabilities SERVER = new ToolCapabilities(false, false, false, false, false, false, NONE);
 
   @Test
   void it_should_allow_both_transports_by_default() {
@@ -46,7 +46,7 @@ class ToolAvailabilityTest {
   @ParameterizedTest
   @ValueSource(booleans = {true, false})
   void it_should_restrict_availability_to_the_selected_deployment(boolean cloud) {
-    var capabilities = new ToolCapabilities(cloud, false, false, false, false, NONE);
+    var capabilities = new ToolCapabilities(cloud, false, false, false, false, false, NONE);
     var original = ToolAvailability.inCategory(ToolCategory.PROJECTS);
     var cloudOnly = original.cloudOnly();
     var serverOnly = original.serverOnly();
@@ -62,7 +62,7 @@ class ToolAvailabilityTest {
   @EnumSource(AnalysisMode.class)
   void it_should_require_ide_analysis_mode(AnalysisMode mode) {
     var availability = ToolAvailability.inCategories(ToolCategory.ANALYSIS, ToolCategory.IDE).stdioOnly().requiresIdeAnalysis();
-    var capabilities = new ToolCapabilities(false, false, false, false, false, mode);
+    var capabilities = new ToolCapabilities(false, false, false, false, false, false, mode);
 
     assertThat(availability.isAvailable(TransportMode.STDIO, capabilities)).isEqualTo(mode == IDE);
     assertThat(availability.isAvailable(TransportMode.HTTP, capabilities)).isFalse();
@@ -89,8 +89,8 @@ class ToolAvailabilityTest {
     var availability = ToolAvailability.inCategory(ToolCategory.SYSTEM).serverOnly().requires(ToolCapabilities::architecture);
 
     assertThat(availability.isAvailable(TransportMode.STDIO, SERVER)).isFalse();
-    assertThat(availability.isAvailable(TransportMode.STDIO, new ToolCapabilities(false, true, false, false, false, NONE))).isTrue();
-    assertThat(availability.isAvailable(TransportMode.STDIO, new ToolCapabilities(true, true, false, false, false, NONE))).isFalse();
+    assertThat(availability.isAvailable(TransportMode.STDIO, new ToolCapabilities(false, true, false, false, false, false, NONE))).isTrue();
+    assertThat(availability.isAvailable(TransportMode.STDIO, new ToolCapabilities(true, true, false, false, false, false, NONE))).isFalse();
   }
 
   @Test

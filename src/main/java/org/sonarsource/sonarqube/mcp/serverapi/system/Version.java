@@ -54,17 +54,21 @@ public class Version {
 
   /**
    * SonarQube Server uses calendar versioning (2025.x) while SonarQube Community Build uses 25.x.
-   * Legacy Server releases (9.x, 10.x) are not supported.
+   * Legacy Server releases (9.x, 10.x) do not satisfy either minimum release.
    */
-  public boolean isSupportedSonarQubeServerVersion() {
+  public boolean satisfiesMinRelease(Version minServerVersion, Version minCommunityBuildVersion) {
     var major = numbers[0];
     if (major >= 2000) {
-      return satisfiesMinRequirement(Version.create("2025.1"));
+      return satisfiesMinRequirement(minServerVersion);
     }
     if (major >= 20) {
-      return satisfiesMinRequirement(Version.create("25.1"));
+      return satisfiesMinRequirement(minCommunityBuildVersion);
     }
     return false;
+  }
+
+  public boolean isSupportedSonarQubeServerVersion() {
+    return satisfiesMinRelease(Version.create("2025.1"), Version.create("25.1"));
   }
 
   @Override

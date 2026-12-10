@@ -71,6 +71,23 @@ class ToolCapabilitiesResolverTest {
   }
 
   @ParameterizedTest
+  @CsvSource({"2026.4, false", "2026.5, true", "26.7, false", "26.8, true", "26.9, true", "10.7, false"})
+  void it_should_apply_hotspots_migration_version_gate(String version, boolean migrated) {
+    var resolver = new ToolCapabilitiesResolver(configuration(Map.of("SONARQUBE_TOOLSETS", "issues")), api, http, Version.create(version));
+    assertThat(resolver.resolve(null, List.of()).capabilities().hotspotsMigratedToIssues()).isEqualTo(migrated);
+    verifyNoInteractions(api, http);
+  }
+
+  @Test
+  void it_should_resolve_hotspots_migration_for_cloud_and_unknown_server_version() {
+    var cloudResolver = new ToolCapabilitiesResolver(configuration(Map.of("SONARQUBE_IS_CLOUD", "true", "SONARQUBE_TOOLSETS", "issues")), api, http, null);
+    var unknownServerResolver = new ToolCapabilitiesResolver(configuration(Map.of("SONARQUBE_TOOLSETS", "issues")), api, http, null);
+    assertThat(cloudResolver.resolve(null, List.of()).capabilities().hotspotsMigratedToIssues()).isTrue();
+    assertThat(unknownServerResolver.resolve(null, List.of()).capabilities().hotspotsMigratedToIssues()).isFalse();
+    verifyNoInteractions(api, http);
+  }
+
+  @ParameterizedTest
   @ValueSource(booleans = {false, true})
   void it_should_resolve_http_capabilities_without_startup_entitlement_probes(boolean startupToken) {
     var environment = new HashMap<>(Map.of("SONARQUBE_TRANSPORT", "http", "SONARQUBE_IS_CLOUD", "true",

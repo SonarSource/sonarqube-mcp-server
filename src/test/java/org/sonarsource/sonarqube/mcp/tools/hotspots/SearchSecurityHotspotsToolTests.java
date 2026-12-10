@@ -45,6 +45,10 @@ class SearchSecurityHotspotsToolTests {
     assertThat(tool.annotations().idempotentHint()).isFalse();
     assertThat(tool.annotations().destructiveHint()).isFalse();
 
+    assertThat(tool.description()).isEqualTo("Search for Security Hotspots in a project. "
+      + "Deprecated: Security Hotspots are being migrated to issues. "
+      + "For security findings, prefer search_sonar_issues_in_projects with impactSoftwareQualities=[\"SECURITY\"] "
+      + "(migrated hotspots carry tags=[\"former-hotspot\"]); unmigrated servers may still hold remaining hotspots.");
     assertThat(tool.outputSchema()).isNull();
   }
 
@@ -123,8 +127,9 @@ class SearchSecurityHotspotsToolTests {
             "pageIndex" : 1,
             "pageSize" : 100,
             "total" : 1
-          }
-        }""");
+          },
+          "deprecationNotice" : %s
+        }""".formatted(HotspotTestSupport.DEPRECATION_NOTICE_JSON));
       assertThat(harness.getMockSonarQubeServer().getReceivedRequests())
         .contains(new ReceivedRequest("Bearer token", ""));
     }
@@ -182,8 +187,9 @@ class SearchSecurityHotspotsToolTests {
             "pageIndex" : 1,
             "pageSize" : 100,
             "total" : 1
-          }
-        }""");
+          },
+          "deprecationNotice" : %s
+        }""".formatted(HotspotTestSupport.DEPRECATION_NOTICE_JSON));
     }
 
     @SonarQubeMcpServerTest
@@ -239,8 +245,9 @@ class SearchSecurityHotspotsToolTests {
             "pageIndex" : 2,
             "pageSize" : 50,
             "total" : 150
-          }
-        }""");
+          },
+          "deprecationNotice" : %s
+        }""".formatted(HotspotTestSupport.DEPRECATION_NOTICE_JSON));
     }
   }
 
@@ -336,8 +343,9 @@ class SearchSecurityHotspotsToolTests {
             "pageIndex" : 1,
             "pageSize" : 100,
             "total" : 1
-          }
-        }""");
+          },
+          "deprecationNotice" : %s
+        }""".formatted(HotspotTestSupport.DEPRECATION_NOTICE_JSON));
       assertThat(harness.getMockSonarQubeServer().getReceivedRequests())
         .contains(new ReceivedRequest("Bearer token", ""));
     }
@@ -393,8 +401,9 @@ class SearchSecurityHotspotsToolTests {
             "pageIndex" : 1,
             "pageSize" : 100,
             "total" : 1
-          }
-        }""");
+          },
+          "deprecationNotice" : %s
+        }""".formatted(HotspotTestSupport.DEPRECATION_NOTICE_JSON));
     }
 
     @SonarQubeMcpServerTest
@@ -448,9 +457,55 @@ class SearchSecurityHotspotsToolTests {
             "pageIndex" : 1,
             "pageSize" : 100,
             "total" : 1
-          }
-        }""");
+          },
+          "deprecationNotice" : %s
+        }""".formatted(HotspotTestSupport.DEPRECATION_NOTICE_JSON));
     }
+
+    @SonarQubeMcpServerTest
+    void it_should_include_deprecation_notice_when_no_hotspots_found(SonarQubeMcpServerTestHarness harness) {
+      assertEmptySearchDeprecation(harness, Map.of(), true, true);
+    }
+
+    @SonarQubeMcpServerTest
+    void it_should_deprecate_on_server_2026_5(SonarQubeMcpServerTestHarness harness) {
+      assertEmptySearchDeprecation(harness, Map.of("SONARQUBE_VERSION", "2026.5"), true, true);
+    }
+
+    @SonarQubeMcpServerTest
+    void it_should_advise_enabling_issues_toolset_when_issues_disabled(SonarQubeMcpServerTestHarness harness) {
+      assertEmptySearchDeprecation(harness, Map.of("SONARQUBE_TOOLSETS", "security-hotspots"), true, false);
+    }
+
+    @SonarQubeMcpServerTest
+    void it_should_not_deprecate_on_server_before_2026_5(SonarQubeMcpServerTestHarness harness) {
+      assertEmptySearchDeprecation(harness, Map.of("SONARQUBE_VERSION", "2026.4"), false, true);
+    }
+
+    @SonarQubeMcpServerTest
+    void it_should_not_deprecate_on_community_build_before_26_8(SonarQubeMcpServerTestHarness harness) {
+      assertEmptySearchDeprecation(harness, Map.of("SONARQUBE_VERSION", "26.7"), false, true);
+    }
+  }
+
+  private static final String EMPTY_SEARCH_RESPONSE = "{\"paging\":{\"pageIndex\":1,\"pageSize\":100,\"total\":0},\"hotspots\":[],\"components\":[]}";
+
+  private static void assertEmptySearchDeprecation(SonarQubeMcpServerTestHarness harness, Map<String, String> env, boolean deprecated, boolean issuesEnabled) {
+    harness.getMockSonarQubeServer().stubFor(get(HotspotsApi.SEARCH_PATH + "?project=my-project")
+      .willReturn(aResponse().withResponseBody(Body.fromJsonBytes(EMPTY_SEARCH_RESPONSE.getBytes(StandardCharsets.UTF_8)))));
+    var mcpClient = harness.newClient(env);
+    var tools = mcpClient.listTools();
+    var tool = tools.stream().filter(t -> t.name().equals(SearchSecurityHotspotsTool.TOOL_NAME)).findFirst().orElseThrow();
+    assertThat(tool.description()).isEqualTo(HotspotDeprecation.describe("Search for Security Hotspots in a project.", deprecated, issuesEnabled));
+    if (deprecated && !issuesEnabled) {
+      assertThat(tools).filteredOn(t -> t.name().contains("hotspot")).hasSize(3)
+        .allSatisfy(t -> assertThat(t.description()).contains(HotspotDeprecation.DEPRECATION_NOTICE_WITHOUT_ISSUES).doesNotContain("search_sonar_issues_in_projects"));
+    }
+    var result = mcpClient.callTool(SearchSecurityHotspotsTool.TOOL_NAME, Map.of(SearchSecurityHotspotsTool.PROJECT_KEY_PROPERTY, "my-project"));
+    var noticeJson = issuesEnabled ? HotspotTestSupport.DEPRECATION_NOTICE_JSON : HotspotTestSupport.DEPRECATION_NOTICE_WITHOUT_ISSUES_JSON;
+    assertResultEquals(result, deprecated
+      ? ("{\"hotspots\":[],\"paging\":{\"pageIndex\":1,\"pageSize\":100,\"total\":0},\"deprecationNotice\":" + noticeJson + "}")
+      : "{\"hotspots\":[],\"paging\":{\"pageIndex\":1,\"pageSize\":100,\"total\":0}}");
   }
 
   private static void assertFallbackWhenApiIsUnavailable(SonarQubeMcpServerTestHarness harness, String projectParam, int statusCode, Map<String, String> env) {

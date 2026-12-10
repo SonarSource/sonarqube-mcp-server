@@ -43,6 +43,9 @@ class ChangeSecurityHotspotStatusToolTests {
     assertThat(tool.annotations().readOnlyHint()).isFalse();
     assertThat(tool.annotations().idempotentHint()).isFalse();
     assertThat(tool.annotations().destructiveHint()).isFalse();
+
+    assertThat(tool.description()).endsWith("review decision.\n" + HotspotDeprecation.DEPRECATION_NOTICE);
+    assertThat(tool.outputSchema()).isNull();
   }
 
   @Nested
@@ -126,8 +129,9 @@ class ChangeSecurityHotspotStatusToolTests {
           "message" : "The Security Hotspot status was successfully changed.",
           "hotspotKey" : "AXJMFm6ERa2AinNL_0fP",
           "newStatus" : "REVIEWED",
-          "newResolution" : "FIXED"
-        }""");
+          "newResolution" : "FIXED",
+          "deprecationNotice" : %s
+        }""".formatted(HotspotTestSupport.DEPRECATION_NOTICE_JSON));
       assertThat(harness.getMockSonarQubeServer().getReceivedRequests())
         .contains(new ReceivedRequest("Bearer token", "hotspot=AXJMFm6ERa2AinNL_0fP&status=REVIEWED&resolution=FIXED&comment=Implemented+fix+using+environment+variables"));
     }
@@ -150,8 +154,9 @@ class ChangeSecurityHotspotStatusToolTests {
           "message" : "The Security Hotspot status was successfully changed.",
           "hotspotKey" : "AXJMFm6ERa2AinNL_0fP",
           "newStatus" : "REVIEWED",
-          "newResolution" : "SAFE"
-        }""");
+          "newResolution" : "SAFE",
+          "deprecationNotice" : %s
+        }""".formatted(HotspotTestSupport.DEPRECATION_NOTICE_JSON));
       assertThat(harness.getMockSonarQubeServer().getReceivedRequests())
         .contains(new ReceivedRequest("Bearer token", "hotspot=AXJMFm6ERa2AinNL_0fP&status=REVIEWED&resolution=SAFE"));
     }
@@ -172,8 +177,9 @@ class ChangeSecurityHotspotStatusToolTests {
           "success" : true,
           "message" : "The Security Hotspot status was successfully changed.",
           "hotspotKey" : "AXJMFm6ERa2AinNL_0fP",
-          "newStatus" : "TO_REVIEW"
-        }""");
+          "newStatus" : "TO_REVIEW",
+          "deprecationNotice" : %s
+        }""".formatted(HotspotTestSupport.DEPRECATION_NOTICE_JSON));
       assertThat(harness.getMockSonarQubeServer().getReceivedRequests())
         .contains(new ReceivedRequest("Bearer token", "hotspot=AXJMFm6ERa2AinNL_0fP&status=TO_REVIEW"));
     }
@@ -224,10 +230,23 @@ class ChangeSecurityHotspotStatusToolTests {
           "message" : "The Security Hotspot status was successfully changed.",
           "hotspotKey" : "AXJMFm6ERa2AinNL_0fP",
           "newStatus" : "REVIEWED",
-          "newResolution" : "ACKNOWLEDGED"
-        }""");
+          "newResolution" : "ACKNOWLEDGED",
+          "deprecationNotice" : %s
+        }""".formatted(HotspotTestSupport.DEPRECATION_NOTICE_JSON));
       assertThat(harness.getMockSonarQubeServer().getReceivedRequests())
         .contains(new ReceivedRequest("Bearer token", "hotspot=AXJMFm6ERa2AinNL_0fP&status=REVIEWED&resolution=ACKNOWLEDGED&comment=Accepted+as+acceptable+risk"));
+    }
+
+    @SonarQubeMcpServerTest
+    void it_should_not_deprecate_before_migration_version(SonarQubeMcpServerTestHarness harness) {
+      harness.getMockSonarQubeServer().stubFor(post(HotspotsApi.CHANGE_STATUS_PATH).willReturn(ok()));
+      var mcpClient = harness.newClient(Map.of("SONARQUBE_VERSION", "26.7"));
+      var tool = mcpClient.listTools().stream().filter(t -> t.name().equals(ChangeSecurityHotspotStatusTool.TOOL_NAME)).findFirst().orElseThrow();
+      assertThat(tool.description()).endsWith("review decision.").doesNotContain("Deprecated:");
+      var result = mcpClient.callTool(ChangeSecurityHotspotStatusTool.TOOL_NAME,
+        Map.of(ChangeSecurityHotspotStatusTool.HOTSPOT_KEY_PROPERTY, "AXJMFm6ERa2AinNL_0fP", ChangeSecurityHotspotStatusTool.STATUS_PROPERTY, "TO_REVIEW"));
+      assertResultEquals(result, """
+        {"success":true,"message":"The Security Hotspot status was successfully changed.","hotspotKey":"AXJMFm6ERa2AinNL_0fP","newStatus":"TO_REVIEW"}""");
     }
   }
 
