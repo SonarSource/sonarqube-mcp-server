@@ -65,7 +65,11 @@ class VersionTest {
   }
 
   @ParameterizedTest
-  @CsvSource({"2026.4, false", "2026.5, true", "2026.6, true", "26.7, false", "26.8, true", "26.9, true", "10.7, false"})
+  @CsvSource({
+    "2026.4, false", "2026.5, true", "2026.5-SNAPSHOT, true", "2026.6, true",
+    "25.1, false", "26.5, false", "26.7, false", "26.8, true", "26.8-SNAPSHOT, true", "26.9, true", "27.1, true",
+    "10.7, false"
+  })
   void it_should_check_server_and_community_build_min_releases(String versionName, boolean expected) {
     assertThat(Version.create(versionName).satisfiesMinRelease(Version.create("2026.5"), Version.create("26.8"))).isEqualTo(expected);
   }

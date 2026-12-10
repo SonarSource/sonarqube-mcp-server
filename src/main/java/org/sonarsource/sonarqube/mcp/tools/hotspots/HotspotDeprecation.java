@@ -18,9 +18,19 @@ package org.sonarsource.sonarqube.mcp.tools.hotspots;
 
 import jakarta.annotation.Nullable;
 import java.util.function.Predicate;
+import org.sonarsource.sonarqube.mcp.tools.ToolCapabilities;
 import org.sonarsource.sonarqube.mcp.tools.ToolCategory;
 
-public final class HotspotDeprecation {
+public enum HotspotDeprecation {
+  NONE(null, null, null),
+  WITH_ISSUES(
+    HotspotDeprecation.DEPRECATION_NOTICE,
+    HotspotDeprecation.EMPTY_RESULT_HINT,
+    HotspotDeprecation.TOOLSET_INSTRUCTIONS),
+  WITHOUT_ISSUES(
+    HotspotDeprecation.DEPRECATION_NOTICE_WITHOUT_ISSUES,
+    HotspotDeprecation.EMPTY_RESULT_HINT_WITHOUT_ISSUES,
+    HotspotDeprecation.TOOLSET_INSTRUCTIONS_WITHOUT_ISSUES);
 
   public static final String DEPRECATION_NOTICE =
     "Deprecated: Security Hotspots are being migrated to issues. "
@@ -31,6 +41,15 @@ public final class HotspotDeprecation {
     "Deprecated: Security Hotspots are being migrated to issues. "
     + "Enable the issues toolset to search migrated hotspots as security issues; "
     + "unmigrated servers may still hold remaining hotspots.";
+
+  public static final String EMPTY_RESULT_HINT =
+    HotspotDeprecation.EMPTY_RESULT_HINT_PREFIX
+    + "Use search_sonar_issues_in_projects with impactSoftwareQualities=[\"SECURITY\"] "
+    + "(or tags=[\"former-hotspot\"] for migrated hotspots) to check for security findings.";
+
+  public static final String EMPTY_RESULT_HINT_WITHOUT_ISSUES =
+    HotspotDeprecation.EMPTY_RESULT_HINT_PREFIX
+    + "Enable the issues toolset to search migrated hotspots and security findings as issues.";
 
   public static final String TOOLSET_WARNING =
     "The 'security-hotspots' toolset is deprecated: Security Hotspots are being migrated to issues. "
@@ -46,27 +65,50 @@ public final class HotspotDeprecation {
     + "Enable the `issues` toolset to search migrated hotspots as security issues; "
     + "unmigrated servers may still hold remaining hotspots.";
 
-  private HotspotDeprecation() {
-    // utility class
+  private static final String EMPTY_RESULT_HINT_PREFIX =
+    "No Security Hotspots were found, which does not mean there are no security risks. "
+    + "Security Hotspots are being migrated to issues on SonarQube Server 2026.5+, SonarQube Community Build 26.8+, and SonarQube Cloud. ";
+
+  @Nullable
+  private final String notice;
+  @Nullable
+  private final String emptyResultHint;
+  @Nullable
+  private final String toolsetInstructions;
+
+  HotspotDeprecation(@Nullable String notice, @Nullable String emptyResultHint, @Nullable String toolsetInstructions) {
+    this.notice = notice;
+    this.emptyResultHint = emptyResultHint;
+    this.toolsetInstructions = toolsetInstructions;
   }
 
-  public static String toolsetInstructions(Predicate<ToolCategory> isCategoryEnabled) {
-    return isCategoryEnabled.test(ToolCategory.ISSUES) ? TOOLSET_INSTRUCTIONS : TOOLSET_INSTRUCTIONS_WITHOUT_ISSUES;
+  public static HotspotDeprecation resolve(ToolCapabilities capabilities, Predicate<ToolCategory> isCategoryEnabled) {
+    if (!capabilities.hotspotsMigratedToIssues()) {
+      return NONE;
+    }
+    return isCategoryEnabled.test(ToolCategory.ISSUES) ? WITH_ISSUES : WITHOUT_ISSUES;
   }
 
-  static String describe(String description, boolean deprecated, boolean issuesEnabled) {
-    if (!deprecated) {
+  public String describe(String description) {
+    if (notice == null) {
       return description;
     }
     var separator = description.contains("\n") ? "\n" : " ";
-    return description + separator + notice(true, issuesEnabled);
+    return description + separator + notice;
   }
 
   @Nullable
-  static String notice(boolean deprecated, boolean issuesEnabled) {
-    if (!deprecated) {
-      return null;
-    }
-    return issuesEnabled ? DEPRECATION_NOTICE : DEPRECATION_NOTICE_WITHOUT_ISSUES;
+  public String notice() {
+    return notice;
+  }
+
+  @Nullable
+  public String emptyResultHint() {
+    return emptyResultHint;
+  }
+
+  @Nullable
+  public String toolsetInstructions() {
+    return toolsetInstructions;
   }
 }

@@ -71,7 +71,10 @@ class ToolCapabilitiesResolverTest {
   }
 
   @ParameterizedTest
-  @CsvSource({"2026.4, false", "2026.5, true", "26.7, false", "26.8, true", "26.9, true", "10.7, false"})
+  @CsvSource({
+    "2026.4, false", "2026.4.9.99999, false", "2026.5, true", "2026.5-SNAPSHOT, true", "2026.5.0.12345, true",
+    "26.7, false", "26.8, true", "26.8-SNAPSHOT, true", "26.9, true", "10.7, false"
+  })
   void it_should_apply_hotspots_migration_version_gate(String version, boolean migrated) {
     var resolver = new ToolCapabilitiesResolver(configuration(Map.of("SONARQUBE_TOOLSETS", "issues")), api, http, Version.create(version));
     assertThat(resolver.resolve(null, List.of()).capabilities().hotspotsMigratedToIssues()).isEqualTo(migrated);
@@ -100,6 +103,7 @@ class ToolCapabilitiesResolverTest {
     var capabilities = resolver.resolve(null, List.of()).capabilities();
 
     assertThat(capabilities.architecture()).isTrue();
+    assertThat(capabilities.hotspotsMigratedToIssues()).isTrue();
     assertThat(capabilities.dependencyRisks()).isTrue();
     assertThat(capabilities.agenticReadiness()).isTrue();
     assertThat(capabilities.vortexProxy()).isFalse();

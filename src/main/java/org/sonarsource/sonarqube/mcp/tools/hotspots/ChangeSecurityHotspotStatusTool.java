@@ -16,7 +16,7 @@
  */
 package org.sonarsource.sonarqube.mcp.tools.hotspots;
 
-import jakarta.annotation.Nullable;
+import java.util.function.Supplier;
 import org.sonarsource.sonarqube.mcp.serverapi.ServerApiProvider;
 import org.sonarsource.sonarqube.mcp.tools.ToolDefinitionBuilder;
 import org.sonarsource.sonarqube.mcp.tools.Tool;
@@ -37,21 +37,21 @@ public class ChangeSecurityHotspotStatusTool extends Tool {
   private static final String[] VALID_RESOLUTIONS = {"FIXED", "SAFE", "ACKNOWLEDGED"};
 
   private final ServerApiProvider serverApiProvider;
-  @Nullable
-  private final String deprecationNotice;
+  private final Supplier<HotspotDeprecation> deprecationSupplier;
 
-  public ChangeSecurityHotspotStatusTool(ServerApiProvider serverApiProvider, boolean hotspotsMigratedToIssues, boolean issuesToolsetEnabled) {
+  public ChangeSecurityHotspotStatusTool(ServerApiProvider serverApiProvider, HotspotDeprecation startupDeprecation,
+    Supplier<HotspotDeprecation> deprecationSupplier) {
     super(ToolDefinitionBuilder.builder()
       .setName(TOOL_NAME)
       .setTitle("Change SonarQube Security Hotspot Status")
-      .setDescription(HotspotDeprecation.describe("""
+      .setDescription(startupDeprecation.describe("""
         Change the status of a Security Hotspot to review it. When marking as REVIEWED, you must specify a resolution.
         - TO_REVIEW: Mark the Security Hotspot as needing review
         - REVIEWED: Mark the Security Hotspot as reviewed with one of these resolutions:
           * FIXED: A fix has been implemented
           * SAFE: Reviewed and determined to be safe
           * ACKNOWLEDGED: Acknowledged as a risk but accepted
-        You can optionally add a comment to explain your review decision.""", hotspotsMigratedToIssues, issuesToolsetEnabled))
+        You can optionally add a comment to explain your review decision."""))
       .addRequiredStringProperty(HOTSPOT_KEY_PROPERTY, "The key of the Security Hotspot to update")
       .addRequiredEnumProperty(STATUS_PROPERTY, VALID_STATUSES, "The new status of the Security Hotspot")
       .addEnumProperty(RESOLUTION_PROPERTY, VALID_RESOLUTIONS, "The resolution when status is REVIEWED. Required if status is REVIEWED")
@@ -59,7 +59,7 @@ public class ChangeSecurityHotspotStatusTool extends Tool {
       .build(),
       REGISTRATION_AVAILABILITY);
     this.serverApiProvider = serverApiProvider;
-    this.deprecationNotice = HotspotDeprecation.notice(hotspotsMigratedToIssues, issuesToolsetEnabled);
+    this.deprecationSupplier = deprecationSupplier;
   }
 
   @Override
@@ -83,7 +83,7 @@ public class ChangeSecurityHotspotStatusTool extends Tool {
     serverApiProvider.get().hotspotsApi().changeStatus(hotspotKey, status, resolution, comment);
 
     var message = "The Security Hotspot status was successfully changed.";
-    var response = new ChangeSecurityHotspotStatusToolResponse(true, message, hotspotKey, status, resolution, deprecationNotice);
+    var response = new ChangeSecurityHotspotStatusToolResponse(true, message, hotspotKey, status, resolution, deprecationSupplier.get().notice());
     return Tool.Result.success(response);
   }
 

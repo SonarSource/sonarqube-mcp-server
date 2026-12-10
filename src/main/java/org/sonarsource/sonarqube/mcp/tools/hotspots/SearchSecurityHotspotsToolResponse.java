@@ -22,7 +22,8 @@ import java.util.List;
 public record SearchSecurityHotspotsToolResponse(
   List<Hotspot> hotspots,
   Paging paging,
-  @Nullable String deprecationNotice) {
+  @Nullable String deprecationNotice,
+  @Nullable String hint) {
 
   public record Hotspot(
     String key,
@@ -50,9 +51,9 @@ public record SearchSecurityHotspotsToolResponse(
   ) {}
 
   public record Paging(
-    Integer pageIndex,
+    @Nullable Integer pageIndex,
     Integer pageSize,
-    Integer total
+    @Nullable Integer total
   ) {}
 
 }

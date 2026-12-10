@@ -17,6 +17,8 @@
 package org.sonarsource.sonarqube.mcp.tools.hotspots;
 
 import jakarta.annotation.Nullable;
+import java.util.List;
+import java.util.function.Supplier;
 import org.sonarsource.sonarqube.mcp.serverapi.ServerApiProvider;
 import org.sonarsource.sonarqube.mcp.serverapi.hotspots.HotspotsApi;
 import org.sonarsource.sonarqube.mcp.serverapi.hotspots.response.SearchResponse;
@@ -49,14 +51,14 @@ public class SearchSecurityHotspotsTool extends Tool {
   private static final String[] VALID_RESOLUTIONS = {"FIXED", "SAFE", "ACKNOWLEDGED"};
   
   private final ServerApiProvider serverApiProvider;
-  @Nullable
-  private final String deprecationNotice;
+  private final Supplier<HotspotDeprecation> deprecationSupplier;
 
-  public SearchSecurityHotspotsTool(ServerApiProvider serverApiProvider, boolean hotspotsMigratedToIssues, boolean issuesToolsetEnabled) {
+  public SearchSecurityHotspotsTool(ServerApiProvider serverApiProvider, HotspotDeprecation startupDeprecation,
+    Supplier<HotspotDeprecation> deprecationSupplier) {
     super(ToolDefinitionBuilder.builder()
       .setName(TOOL_NAME)
       .setTitle("Search SonarQube Security Hotspots")
-      .setDescription(HotspotDeprecation.describe("Search for Security Hotspots in a project.", hotspotsMigratedToIssues, issuesToolsetEnabled))
+      .setDescription(startupDeprecation.describe("Search for Security Hotspots in a project."))
       .addStringProperty(PROJECT_KEY_PROPERTY, "The key of the project or application to search in. Required unless hotspotKeys is provided.")
       .addArrayProperty(HOTSPOT_KEYS_PROPERTY, "string", "Comma-separated list of specific Security Hotspot keys to retrieve. Required unless projectKey is provided.")
       .addBranchAndPullRequestProperties()
@@ -71,7 +73,7 @@ public class SearchSecurityHotspotsTool extends Tool {
       .build(),
       REGISTRATION_AVAILABILITY);
     this.serverApiProvider = serverApiProvider;
-    this.deprecationNotice = HotspotDeprecation.notice(hotspotsMigratedToIssues, issuesToolsetEnabled);
+    this.deprecationSupplier = deprecationSupplier;
   }
 
   @Override
@@ -89,7 +91,7 @@ public class SearchSecurityHotspotsTool extends Tool {
 
     var searchParams = extractSearchParams(arguments, branchPullRequest);
     var response = serverApiProvider.get().hotspotsApi().search(searchParams);
-    var toolResponse = buildStructuredContent(response, deprecationNotice);
+    var toolResponse = buildStructuredContent(response, deprecationSupplier.get());
     return Tool.Result.success(toolResponse);
   }
 
@@ -124,7 +126,7 @@ public class SearchSecurityHotspotsTool extends Tool {
     );
   }
 
-  private static SearchSecurityHotspotsToolResponse buildStructuredContent(SearchResponse response, @Nullable String deprecationNotice) {
+  private static SearchSecurityHotspotsToolResponse buildStructuredContent(SearchResponse response, HotspotDeprecation deprecation) {
     var hotspots = response.hotspots().stream()
       .map(hotspot -> {
         SearchSecurityHotspotsToolResponse.TextRange textRange = null;
@@ -163,7 +165,19 @@ public class SearchSecurityHotspotsTool extends Tool {
       paging.total()
     );
 
-    return new SearchSecurityHotspotsToolResponse(hotspots, pagingResponse, deprecationNotice);
+    var hint = isEmptyResult(hotspots, pagingResponse) ? deprecation.emptyResultHint() : null;
+    return new SearchSecurityHotspotsToolResponse(hotspots, pagingResponse, deprecation.notice(), hint);
+  }
+
+  private static boolean isEmptyResult(List<SearchSecurityHotspotsToolResponse.Hotspot> hotspots,
+    SearchSecurityHotspotsToolResponse.Paging paging) {
+    if (!hotspots.isEmpty()) {
+      return false;
+    }
+    if (paging.total() == null) {
+      return paging.pageIndex() == null || paging.pageIndex() <= 1;
+    }
+    return paging.total() == 0;
   }
 
 }
