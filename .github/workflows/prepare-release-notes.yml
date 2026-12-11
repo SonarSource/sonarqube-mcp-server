@@ -73,12 +73,12 @@ jobs:
         continue-on-error: true
         env:
           RELEASED_VERSION: ${{ steps.build.outputs.release-version }}
-          RELEASE_OWNER_NOTES: ${{ inputs.release-owner-notes }}
-          RELEASE_NOTES_REVIEW_FILE: ${{ runner.temp }}/release-notes-review.md
           CLAUDE_CODE_API_KEY: ${{ fromJSON(steps.secrets.outputs.vault).CLAUDE_CODE_API_KEY }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           JIRA_USER: ${{ fromJSON(steps.secrets.outputs.vault).JIRA_USER }}
           JIRA_TOKEN: ${{ fromJSON(steps.secrets.outputs.vault).JIRA_TOKEN }}
+          RELEASE_OWNER_NOTES: ${{ inputs.release-owner-notes }}
+          RELEASE_NOTES_REVIEW_FILE: ${{ runner.temp }}/release-notes-review.md
         run: python3 .github/scripts/generate-release-notes.py --out release-notes.md
 
       - name: Fallback notes on generation failure
