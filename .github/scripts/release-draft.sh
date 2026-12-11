@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+PLACEHOLDER_MARKER="Release notes pending. Generation failed"
+PLACEHOLDER_BODY="${PLACEHOLDER_MARKER} — please write them manually before running full-release.yml."
+USABLE_BODY_JQ='(. // "") | test("\\S") and (contains($placeholder) | not)'
+
 list_releases() {
   gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100"
 }
@@ -12,16 +16,40 @@ find_draft() {
     if length <= 1 and all(.[]; .draft) then . else error("Already published or ambiguous drafts for " + $version) end'
 }
 
-case "$1" in
+has_usable_draft_body() {
+  local matches_json="$1"
+  jq -e --arg placeholder "$PLACEHOLDER_MARKER" "length == 1 and (.[0].body | ${USABLE_BODY_JQ})" <<< "$matches_json" >/dev/null
+}
+
+is_usable_file() {
+  local file_path="$1"
+  [[ -f "$file_path" ]] && jq -Rs -e --arg placeholder "$PLACEHOLDER_MARKER" "$USABLE_BODY_JQ" < "$file_path" >/dev/null
+}
+
+case "${1:-}" in
+  placeholder)
+    printf '%s\n' "$PLACEHOLDER_BODY"
+    ;;
   prepare)
     matches=$(find_draft)
     url=$(jq -r '.[0].html_url // empty' <<< "$matches")
-    if [[ -z "$url" ]]; then
+    draft_id=$(jq -r '.[0].id // empty' <<< "$matches")
+    if [[ -z "$draft_id" ]]; then
       url=$(gh release create "$VERSION" --target "$BRANCH" --title "$VERSION" --notes-file release-notes.md --draft)
-    else
+      status="created"
+    elif has_usable_draft_body "$matches"; then
       echo "Keeping the existing draft. The new candidate is in the release-notes artifact."
+      status="kept"
+    elif is_usable_file release-notes.md; then
+      jq -Rs '{body: .}' release-notes.md | gh api -X PATCH "repos/$GH_REPO/releases/$draft_id" --input - >/dev/null
+      echo "Updated the existing placeholder draft with freshly generated release notes."
+      status="updated"
+    else
+      echo "Keeping the existing placeholder draft because generation did not produce usable notes."
+      status="kept"
     fi
     echo "draft-url=$url" >> "$GITHUB_OUTPUT"
+    echo "draft-status=$status" >> "$GITHUB_OUTPUT"
     ;;
   review)
     if [[ "$REVIEWED" != true ]]; then
@@ -29,7 +57,7 @@ case "$1" in
       exit 1
     fi
     matches=$(find_draft)
-    if ! jq -e 'length == 1 and (.[0].body // "" | test("\\S") and (contains("Release notes pending. Generation failed") | not))' <<< "$matches" >/dev/null; then
+    if ! has_usable_draft_body "$matches"; then
       echo "::error::Prepare the draft and replace empty or placeholder notes before publishing."
       exit 1
     fi
@@ -37,11 +65,22 @@ case "$1" in
     jq -r '"draft-id=" + (.[0].id | tostring)' <<< "$matches" >> "$GITHUB_OUTPUT"
     ;;
   publish)
+    if [[ ! "${DRAFT_ID:-}" =~ ^[0-9]+$ ]]; then
+      echo "::error::Invalid or missing DRAFT_ID: '${DRAFT_ID:-}'."
+      exit 1
+    fi
     gh release edit "$RELEASED_VERSION" --notes-file reviewed-release-notes.md
-    # A release can promote the draft in place. Preserve any subsequent human edits.
-    draft=$(list_releases | jq -c --argjson id "$DRAFT_ID" '[.[][] | select(.id == $id and .draft)] | first')
-    if jq -e --rawfile reviewed reviewed-release-notes.md '. != null and .body == $reviewed' <<< "$draft" >/dev/null; then
-      gh api -X DELETE "repos/$GH_REPO/releases/$DRAFT_ID"
+    # Fetch the draft directly by ID; preserve any post-review human edits or in-place promotion.
+    if draft=$(gh api "repos/$GH_REPO/releases/$DRAFT_ID" 2>/dev/null); then
+      if jq -e '.draft == true' <<< "$draft" >/dev/null; then
+        if jq -e --rawfile reviewed reviewed-release-notes.md '.body == $reviewed' <<< "$draft" >/dev/null; then
+          gh api -X DELETE "repos/$GH_REPO/releases/$DRAFT_ID"
+        else
+          echo "::warning::Draft release $DRAFT_ID was modified after review started; leaving it in place so post-review edits are not lost."
+        fi
+      fi
+    else
+      echo "::warning::Draft release $DRAFT_ID could not be fetched for cleanup (it may already be deleted)."
     fi
     ;;
   *) exit 2 ;;
