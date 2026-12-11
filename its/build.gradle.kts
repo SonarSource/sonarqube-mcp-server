@@ -98,7 +98,7 @@ dependencies {
     testRuntimeOnly(libs.junit.launcher)
 }
 
-val serverVersion = "25.1.0.102122"
+val serverVersion = "26.12.0.136340"
 val serverDistribution = configurations.create("serverDistribution") {
     isCanBeConsumed = false
     isTransitive = false
