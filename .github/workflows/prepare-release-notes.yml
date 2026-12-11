@@ -21,15 +21,15 @@ jobs:
       contents: write # required to create the draft GitHub release
       statuses: read # release version comes from the Repox commit status
     steps:
-      - name: Get release version
-        id: version
+      - name: Resolve the Repox build
+        id: build
         uses: SonarSource/release-github-actions/get-release-version@e9a93a9d84a482a3a90d750cd3079d645b7d423a # 1.9.16
         with:
           branch: ${{ inputs.branch }}
 
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ steps.version.outputs.commit-sha }}
+          ref: ${{ steps.build.outputs.commit-sha }}
           fetch-depth: 0
           fetch-tags: true
 
@@ -46,7 +46,7 @@ jobs:
         id: generate
         continue-on-error: true
         env:
-          RELEASED_VERSION: ${{ steps.version.outputs.release-version }}
+          RELEASED_VERSION: ${{ steps.build.outputs.release-version }}
           CLAUDE_CODE_API_KEY: ${{ fromJSON(steps.secrets.outputs.vault).CLAUDE_CODE_API_KEY }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           JIRA_USER: ${{ fromJSON(steps.secrets.outputs.vault).JIRA_USER }}
@@ -63,7 +63,7 @@ jobs:
         id: create-draft
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ steps.version.outputs.release-version }}
+          VERSION: ${{ steps.build.outputs.release-version }}
           BRANCH: ${{ inputs.branch }}
           GH_REPO: ${{ github.repository }}
         run: bash .github/scripts/release-draft.sh prepare
@@ -74,7 +74,7 @@ jobs:
           DRAFT_URL: ${{ steps.create-draft.outputs.draft-url }}
           CARRIED_FROM: ${{ steps.create-draft.outputs.carried-from }}
           DRAFT_STATUS: ${{ steps.create-draft.outputs.draft-status }}
-          VERSION: ${{ steps.version.outputs.release-version }}
+          VERSION: ${{ steps.build.outputs.release-version }}
           GENERATE_OUTCOME: ${{ steps.generate.outcome }}
         run: |
           {
