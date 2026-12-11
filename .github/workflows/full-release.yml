@@ -55,6 +55,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
           VERSION: ${{ steps.version.outputs.release-version }}
+          BRANCH: ${{ inputs.branch }}
           REVIEWED: ${{ inputs.dry-run || inputs.notes-reviewed }}
         run: bash .github/scripts/release-draft.sh review
 

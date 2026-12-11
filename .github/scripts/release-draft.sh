@@ -11,9 +11,32 @@ list_releases() {
 
 find_draft() {
   # A draft can exist before its tag, so find it by its release record.
-  list_releases | jq -ce --arg version "$VERSION" '
+  jq -ce --arg version "$VERSION" '
     [.[][] | select(.tag_name == $version)] |
     if length <= 1 and all(.[]; .draft) then . else error("Already published or ambiguous drafts for " + $version) end'
+}
+
+# A new build may be promoted while the operator is still editing a draft on this branch.
+previous_draft() {
+  jq -c --arg version "$VERSION" --arg branch "$BRANCH" --arg placeholder "$PLACEHOLDER_BODY" '
+    ($version | split(".")) as $parts | ($parts[:3] | join(".")) as $short |
+    [.[][] | select(.draft and .target_commitish == $branch) |
+      select((.body // "" | gsub("^\\s+|\\s+$"; "")) as $text | $text != "" and $text != $placeholder) |
+      .tag_name as $tag |
+      if $tag == $short then . + {build: -1}
+      elif ($tag | startswith($short + ".")) then . + {build: ($tag | ltrimstr($short + ".") | select(test("^[0-9]+$")) | tonumber)}
+      else empty end |
+      select(.build < ($parts[3] | tonumber))] | max_by(.build) // empty'
+}
+
+carried_body() {
+  # Only retarget the generator's changelog link. Keep the previous draft available at its original URL.
+  jq -jr --arg version "$VERSION" --arg repo "https://github.com/$GH_REPO/" '
+    .tag_name as $old | ($old | split(".") | join("\\.")) as $tag |
+    .body | split("\n") | map(
+      if startswith("[Full changelog](" + $repo + "compare/") or startswith("[Full changelog](" + $repo + "commits/")
+      then sub("(?<boundary>\\.\\.\\.|/)" + $tag + "\\)(?<cr>\\r?)$"; .boundary + $version + ")" + .cr)
+      else . end) | join("\n")'
 }
 
 has_usable_draft_body() {
@@ -22,8 +45,9 @@ has_usable_draft_body() {
 }
 
 can_refresh_draft() {
+  local matches_json="$1"
   jq -e --arg placeholder "$PLACEHOLDER_BODY" \
-    '(.[0].body // "") | gsub("^\\s+|\\s+$"; "") | . == "" or . == $placeholder' <<< "$1" >/dev/null
+    '(.[0].body // "") | gsub("^\\s+|\\s+$"; "") | . == "" or . == $placeholder' <<< "$matches_json" >/dev/null
 }
 
 is_usable_file() {
@@ -36,12 +60,22 @@ case "${1:-}" in
     printf '%s\n' "$PLACEHOLDER_BODY"
     ;;
   prepare)
-    matches=$(find_draft)
+    releases=$(list_releases)
+    matches=$(find_draft <<< "$releases")
     url=$(jq -r '.[0].html_url // empty' <<< "$matches")
     draft_id=$(jq -r '.[0].id // empty' <<< "$matches")
     if [[ -z "$draft_id" ]]; then
-      url=$(gh release create "$VERSION" --target "$BRANCH" --title "$VERSION" --notes-file release-notes.md --draft)
+      previous=$(previous_draft <<< "$releases")
+      notes_file=release-notes.md
       status="created"
+      if [[ -n "$previous" ]]; then
+        notes_file=$(mktemp)
+        trap 'rm -f "$notes_file"' EXIT
+        carried_body <<< "$previous" > "$notes_file"
+        jq -r '"carried-from=" + .html_url' <<< "$previous" >> "$GITHUB_OUTPUT"
+        status="carried-forward"
+      fi
+      url=$(gh release create "$VERSION" --target "$BRANCH" --title "$VERSION" --notes-file "$notes_file" --draft)
     elif ! can_refresh_draft "$matches"; then
       echo "Keeping the existing draft. The new candidate is in the release-notes artifact."
       status="kept"
@@ -61,8 +95,16 @@ case "${1:-}" in
       echo "::error::Review the draft and confirm it when starting Full release."
       exit 1
     fi
-    matches=$(find_draft)
+    releases=$(list_releases)
+    matches=$(find_draft <<< "$releases")
     if ! has_usable_draft_body "$matches"; then
+      if [[ "$matches" == "[]" ]]; then
+        previous=$(previous_draft <<< "$releases")
+        if [[ -n "$previous" ]]; then
+          jq -r '"::error::The edited draft is for " + .tag_name + " (" + .html_url + "). Run Prepare release notes for the new build and review its changes."' <<< "$previous"
+          exit 1
+        fi
+      fi
       echo "::error::Prepare the draft and replace empty or placeholder notes before publishing."
       exit 1
     fi

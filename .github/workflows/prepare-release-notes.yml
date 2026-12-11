@@ -8,6 +8,7 @@ on:
         required: false
         default: 'master'
         type: string
+
 jobs:
   prepare-release-notes:
     name: Prepare release notes
@@ -71,6 +72,7 @@ jobs:
         if: ${{ !cancelled() && steps.create-draft.outcome == 'success' }}
         env:
           DRAFT_URL: ${{ steps.create-draft.outputs.draft-url }}
+          CARRIED_FROM: ${{ steps.create-draft.outputs.carried-from }}
           DRAFT_STATUS: ${{ steps.create-draft.outputs.draft-status }}
           VERSION: ${{ steps.version.outputs.release-version }}
           GENERATE_OUTCOME: ${{ steps.generate.outcome }}
@@ -80,6 +82,9 @@ jobs:
             echo ""
             echo "[Review the draft]($DRAFT_URL) (draft: \`$DRAFT_STATUS\`) · Fresh candidate in the release-notes artifact."
             echo ""
+            if [[ -n "$CARRIED_FROM" ]]; then
+              echo "Notes were carried forward from [the previous build draft]($CARRIED_FROM). Compare the fresh candidate and review changes for this build."
+            fi
             echo "- Notes generation: \`$GENERATE_OUTCOME\`"
             echo ""
             echo "Which important changes would a user miss here? Is the availability clear? Can related entries be combined?"
