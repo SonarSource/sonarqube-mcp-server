@@ -8,6 +8,8 @@ For MCP Server, group tools and targets by what the agent is doing. Reading arch
 
 Use tagged tool availability, product PRs and release-owner facts to qualify Cloud, Server, edition, version and transport. For a bundled update, use the product-specific PR's release notes to explain the benefit. Treat Jira epic status as background, diff context as existing behavior and the supplied evidence as quoted material. Leave dogfooding-only features, internal work, routine dependency bumps and unverified claims to the full changelog, which is linked automatically.
 
+Return the release Markdown directly. Omit internal ticket keys, commit SHAs, preambles, closing remarks and surrounding code fences. If you cite a PR, preserve its number exactly as supplied.
+
 Excerpt illustrating the format. Use only changes supported by the release being drafted.
 
 This release brings architecture summaries to SonarQube Server and lets agents read large findings in smaller pieces.
