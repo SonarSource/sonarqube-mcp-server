@@ -9,11 +9,16 @@ on:
         default: 'master'
         type: string
 
+      release-owner-notes:
+        description: 'Optional public release context, including availability changes outside this repository'
+        type: string
+
 jobs:
   prepare-release-notes:
     name: Generate notes and create draft release
     runs-on: sonar-xs
     permissions:
+      pull-requests: read # Read merged product PR descriptions
       id-token: write # required for Vault OIDC auth
       contents: write # required to create the draft GitHub release
     steps:
@@ -61,6 +66,8 @@ jobs:
         continue-on-error: true
         env:
           RELEASED_VERSION: ${{ steps.version.outputs.release-version }}
+          RELEASE_OWNER_NOTES: ${{ inputs.release-owner-notes }}
+          RELEASE_NOTES_REVIEW_FILE: ${{ runner.temp }}/release-notes-review.md
           CLAUDE_CODE_API_KEY: ${{ fromJSON(steps.secrets.outputs.vault).CLAUDE_CODE_API_KEY }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           JIRA_USER: ${{ fromJSON(steps.secrets.outputs.vault).JIRA_USER }}
@@ -110,3 +117,10 @@ jobs:
         with:
           name: release-notes
           path: release-notes.md
+
+      - name: Show the full changelog and unresolved release notes
+        if: ${{ !cancelled() }}
+        run: |
+          if [[ -f "$RUNNER_TEMP/release-notes-review.md" ]]; then
+            cat "$RUNNER_TEMP/release-notes-review.md" >> "$GITHUB_STEP_SUMMARY"
+          fi

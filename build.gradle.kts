@@ -292,7 +292,12 @@ sonar {
 		property("sonar.links.issue", "https://jira.sonarsource.com/browse/MCP")
 		property("sonar.exclusions", "**/build/**/*")
 		property("sonar.sca.exclusions", "its/projects/**")
-		property("sonar.coverage.exclusions", "**/ManagedStdioClientTransport.java,**/StdioServerTransportProvider.java,.github/scripts/generate-release-notes.py")
+		property("sonar.coverage.exclusions", listOf(
+			"**/ManagedStdioClientTransport.java",
+			"**/StdioServerTransportProvider.java",
+			".github/scripts/generate-release-notes.py",
+			".github/scripts/release_evidence.py"
+		).joinToString(","))
 	}
 }
 

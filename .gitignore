@@ -49,3 +49,4 @@ its/src/test/resources/binaries/
 !.sonar-code-context/settings.json
 
 .claude
+.github/scripts/__pycache__/
