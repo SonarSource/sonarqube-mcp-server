@@ -9,17 +9,29 @@ on:
         default: 'master'
         type: string
 
+      release-owner-notes:
+        description: 'Optional public release context, including availability changes outside this repository'
+        type: string
+
 jobs:
   prepare-release-notes:
     name: Generate notes and create draft release
     runs-on: sonar-xs
     permissions:
+      pull-requests: read # Read merged product PR descriptions
       id-token: write # required for Vault OIDC auth
       contents: write # required to create the draft GitHub release
+      statuses: read # release version comes from the Repox commit status
     steps:
+      - name: Resolve the Repox build
+        id: build
+        uses: SonarSource/release-github-actions/get-release-version@e9a93a9d84a482a3a90d750cd3079d645b7d423a # 1.9.16
+        with:
+          branch: ${{ inputs.branch }}
+
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ inputs.branch }}
+          ref: ${{ steps.build.outputs.commit-sha }}
           fetch-depth: 0
           fetch-tags: true
 
@@ -60,11 +72,13 @@ jobs:
         id: generate
         continue-on-error: true
         env:
-          RELEASED_VERSION: ${{ steps.version.outputs.release-version }}
+          RELEASED_VERSION: ${{ steps.build.outputs.release-version }}
           CLAUDE_CODE_API_KEY: ${{ fromJSON(steps.secrets.outputs.vault).CLAUDE_CODE_API_KEY }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           JIRA_USER: ${{ fromJSON(steps.secrets.outputs.vault).JIRA_USER }}
           JIRA_TOKEN: ${{ fromJSON(steps.secrets.outputs.vault).JIRA_TOKEN }}
+          RELEASE_OWNER_NOTES: ${{ inputs.release-owner-notes }}
+          RELEASE_NOTES_REVIEW_FILE: ${{ runner.temp }}/release-notes-review.md
         run: python3 .github/scripts/generate-release-notes.py --out release-notes.md
 
       - name: Fallback notes on generation failure
@@ -110,3 +124,10 @@ jobs:
         with:
           name: release-notes
           path: release-notes.md
+
+      - name: Show the full changelog and unresolved release notes
+        if: ${{ !cancelled() }}
+        run: |
+          if [[ -f "$RUNNER_TEMP/release-notes-review.md" ]]; then
+            cat "$RUNNER_TEMP/release-notes-review.md" >> "$GITHUB_STEP_SUMMARY"
+          fi

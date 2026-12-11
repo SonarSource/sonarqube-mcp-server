@@ -6,7 +6,7 @@ Use `## Features` for capabilities and `## Bug Fixes` for symptoms people encoun
 
 For MCP Server, group tools and targets by what the agent is doing. Reading architecture summaries, identifying violated assertions and paging through a large finding can share one architecture inspection bullet. Explain what changed for an existing caller when a page limit or validation rule requires an upgrade action.
 
-Use the supplied commits and Jira as quoted evidence. Qualify Cloud, Server, edition and version when the evidence supports it. Treat epic status as background. Omit dogfooding-only features, internal work, routine dependency bumps and unverified claims.
+Use tagged tool availability, product PRs and release-owner facts to qualify Cloud, Server, edition, version and transport. For a bundled update, use the product-specific PR's release notes to explain the benefit. Treat Jira epic status as background, diff context as existing behavior and the supplied evidence as quoted material. Leave dogfooding-only features, internal work, routine dependency bumps and unverified claims to the full changelog, which is linked automatically.
 
 Return the release Markdown directly. Omit internal ticket keys, commit SHAs, preambles, closing remarks and surrounding code fences. If you cite a PR, preserve its number exactly as supplied.
 
