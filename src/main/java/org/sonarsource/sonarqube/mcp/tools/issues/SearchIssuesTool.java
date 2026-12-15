@@ -41,6 +41,7 @@ public class SearchIssuesTool extends Tool {
   public static final String TAGS_PROPERTY = "tags";
   public static final String IN_NEW_CODE_PERIOD_PROPERTY = "inNewCodePeriod";
   public static final String ISSUE_KEY_PROPERTY = "issueKey";
+  public static final String INCLUDE_TRANSITIONS_PROPERTY = "includeTransitions";
   public static final String PAGE_INDEX_PROPERTY = ToolParameters.PAGE_INDEX;
   public static final String PAGE_SIZE_PROPERTY = ToolParameters.PAGE_SIZE;
 
@@ -49,13 +50,16 @@ public class SearchIssuesTool extends Tool {
   private static final String[] VALID_SEVERITIES = {"INFO", "LOW", "MEDIUM", "HIGH", "BLOCKER"};
   private static final String[] VALID_IMPACT_SOFTWARE_QUALITIES = {"MAINTAINABILITY", "RELIABILITY", "SECURITY"};
   private static final String[] VALID_ISSUE_STATUSES = {"OPEN", "CONFIRMED", "FALSE_POSITIVE", "ACCEPTED", "FIXED", "IN_SANDBOX"};
-  
+  private static final String[] CLOUD_ISSUE_STATUSES = {"OPEN", "CONFIRMED", "FALSE_POSITIVE", "ACCEPTED", "FIXED", "DEFERRED"};
+
   private final ServerApiProvider serverApiProvider;
+  private final String[] validIssueStatuses;
 
   public SearchIssuesTool(ServerApiProvider serverApiProvider, boolean isSonarQubeCloud) {
     super(buildToolDefinition(isSonarQubeCloud),
       REGISTRATION_AVAILABILITY);
     this.serverApiProvider = serverApiProvider;
+    this.validIssueStatuses = isSonarQubeCloud ? CLOUD_ISSUE_STATUSES : VALID_ISSUE_STATUSES;
   }
 
   private static McpSchema.Tool buildToolDefinition(boolean isSonarQubeCloud) {
@@ -72,10 +76,12 @@ public class SearchIssuesTool extends Tool {
       .addBranchAndPullRequestProperties()
       .addEnumArrayProperty(SEVERITIES_PROPERTY, VALID_SEVERITIES, "An optional list of severities to filter by")
       .addEnumArrayProperty(IMPACT_SOFTWARE_QUALITIES_PROPERTY, VALID_IMPACT_SOFTWARE_QUALITIES, "An optional list of software qualities to filter by")
-      .addEnumArrayProperty(ISSUE_STATUSES_PROPERTY, VALID_ISSUE_STATUSES, "An optional list of issue statuses to filter by. Note: IN_SANDBOX is valid only for SonarQube Server")
+      .addEnumArrayProperty(ISSUE_STATUSES_PROPERTY, isSonarQubeCloud ? CLOUD_ISSUE_STATUSES : VALID_ISSUE_STATUSES, "An optional list of issue statuses to filter by")
       .addArrayProperty(TAGS_PROPERTY, "string", "An optional list of issue tags to filter by. Tags are lowercase, e.g. ['security','convention']")
       .addBooleanProperty(IN_NEW_CODE_PERIOD_PROPERTY, "Only return issues in the new code period. Requires exactly one entry across projectKeys and files")
       .addArrayProperty(ISSUE_KEY_PROPERTY, "string", "An optional list of issue keys to fetch specific issues")
+      .addBooleanProperty(INCLUDE_TRANSITIONS_PROPERTY,
+        "Set true before deferring to fetch available transitions and the Cloud deferralDeadline. Defaults to false.")
       .addNumberProperty(PAGE_INDEX_PROPERTY, "An optional 1-based page index. Defaults to 1.")
       .addNumberProperty(PAGE_SIZE_PROPERTY, "An optional page size. Must be greater than 0 and less than or equal to 500. Defaults to 100.")
       .setReadOnlyHint()
@@ -109,7 +115,7 @@ public class SearchIssuesTool extends Tool {
     return (projectKeys != null ? projectKeys.size() : 0) + (files != null ? files.size() : 0);
   }
 
-  private static IssuesApi.SearchParams extractSearchParams(Tool.Arguments arguments, BranchPullRequestContext.Params branchPullRequest) {
+  private IssuesApi.SearchParams extractSearchParams(Tool.Arguments arguments, BranchPullRequestContext.Params branchPullRequest) {
     return new IssuesApi.SearchParams(
       arguments.getOptionalStringList(PROJECT_KEYS_PROPERTY),
       branchPullRequest.branch(),
@@ -117,12 +123,13 @@ public class SearchIssuesTool extends Tool {
       branchPullRequest.pullRequest(),
       arguments.getOptionalEnumList(SEVERITIES_PROPERTY, VALID_SEVERITIES),
       arguments.getOptionalEnumList(IMPACT_SOFTWARE_QUALITIES_PROPERTY, VALID_IMPACT_SOFTWARE_QUALITIES),
-      arguments.getOptionalEnumList(ISSUE_STATUSES_PROPERTY, VALID_ISSUE_STATUSES),
+      arguments.getOptionalEnumList(ISSUE_STATUSES_PROPERTY, validIssueStatuses),
       arguments.getOptionalStringList(TAGS_PROPERTY),
       arguments.getOptionalBoolean(IN_NEW_CODE_PERIOD_PROPERTY),
       arguments.getOptionalStringList(ISSUE_KEY_PROPERTY),
       arguments.getOptionalPageIndex(),
-      arguments.getOptionalPageSize()
+      arguments.getOptionalPageSize(),
+      Boolean.TRUE.equals(arguments.getOptionalBoolean(INCLUDE_TRANSITIONS_PROPERTY))
     );
   }
 
@@ -149,7 +156,11 @@ public class SearchIssuesTool extends Tool {
           issue.cleanCodeAttributeCategory(),
           issue.author(),
           issue.creationDate(),
-          textRange
+          textRange,
+          issue.issueStatus(),
+          issue.deferralDate(),
+          issue.deferralDeadline(),
+          issue.transitions()
         );
       })
       .toList();

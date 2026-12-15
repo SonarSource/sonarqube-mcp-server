@@ -1146,11 +1146,13 @@ On SonarQube Server, stdio lists Vortex context tools and `run_advanced_code_ana
 
 ### Issues
 
-- **change_sonar_issue_status** - Change the status of a SonarQube issue to "accept", "falsepositive" or to "reopen" an issue.
+- **change_sonar_issue_status** - Accept, mark false positive, reopen, or defer (Cloud only) a SonarQube issue.
   - `key` - Issue key - _Required String_
-  - `status` - New issue's status - _Required Enum {"accept", "falsepositive", "reopen"}_
+  - `status` - Requested transition: "accept", "falsepositive", "reopen", or "defer" (Cloud only) - _Required Enum_
+  - `deferralDate` - Required only for "defer", in `yyyy-MM-dd` format - _String, Cloud only_
   - `comment` - Optional comment explaining the status change - _String_
 
+  Before deferring, search for the issue with `includeTransitions=true` to check its available `transitions` and `deferralDeadline`. Core enforces permissions, organization/project settings, and date limits. The response keeps `newStatus` as the requested transition and adds the applied `issueStatus` and `deferralDate` when returned by the backend.
 
 - **search_sonar_issues_in_projects** - Search for SonarQube issues in my organization's projects.
   - `organization` - SonarQube Cloud organization key - _Optional String, Cloud only_
@@ -1159,12 +1161,15 @@ On SonarQube Server, stdio lists Vortex context tools and `run_advanced_code_ana
   - `pullRequest` - Optional pull request key/ID. Use `list_pull_requests` to discover valid keys - _String_
   - `severities` - Optional list of severities to filter by. Possible values: INFO, LOW, MEDIUM, HIGH, BLOCKER - _String[]_
   - `impactSoftwareQualities` - Optional list of software qualities to filter by. Possible values: MAINTAINABILITY, RELIABILITY, SECURITY - _String[]_
-  - `issueStatuses` - Optional list of issue statuses to filter by. Possible values: OPEN, CONFIRMED, FALSE_POSITIVE, ACCEPTED, FIXED, IN_SANDBOX - _String[]_
+  - `issueStatuses` - Optional list of issue statuses to filter by. Possible values: OPEN, CONFIRMED, FALSE_POSITIVE, ACCEPTED, FIXED, DEFERRED (Cloud only), IN_SANDBOX (Server only) - _String[]_
   - `tags` - Optional list of issue tags to filter by. Tags are lowercase - _String[]_
   - `inNewCodePeriod` - Only return issues in the new code period. Requires exactly one entry across `projectKeys` and `files` - _Boolean_
   - `issueKey` - Optional issue key to fetch a specific issue - _String_
+  - `includeTransitions` - Request available transitions and, on Cloud, the deferral deadline. Set to `true` before deferring an issue. Defaults to `false` - _Boolean_
   - `pageIndex` - Optional 1-based page index (default: 1) - _Integer_
   - `pageSize` - Optional page size. Must be greater than 0 and less than or equal to 500 (default: 100) - _Integer_
+
+Search results include `status` and `issueStatus` when returned by the backend, plus `deferralDate` on Cloud when present. Set `includeTransitions=true` to request `transitions` and the Cloud `deferralDeadline`; ordinary searches omit this extra request parameter. MCP preserves fields supplied by the backend. `DEFERRED` distinguishes deferred issues from accepted issues. A `deferralDeadline` without a `defer` transition means the limit was reached.
 
 ### Security Hotspots
 

@@ -22,6 +22,7 @@ import java.util.Optional;
 public enum Transition {
 
   ACCEPT("accept"),
+  DEFER("defer"),
   FALSE_POSITIVE("falsepositive"),
   REOPEN("reopen");
 

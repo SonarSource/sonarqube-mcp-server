@@ -16,6 +16,7 @@
  */
 package org.sonarsource.sonarqube.mcp.serverapi.issues.response;
 
+import jakarta.annotation.Nullable;
 import java.util.List;
 import java.util.Map;
 
@@ -29,7 +30,7 @@ public record SearchResponse(Paging paging, List<Issue> issues, List<Component> 
                       String updateDate, List<String> tags, String type, List<Comment> comments, Map<String, String> attr,
                       List<String> transitions, List<String> actions, TextRange textRange, List<Flow> flows,
                       String ruleDescriptionContextKey, String cleanCodeAttributeCategory, String cleanCodeAttribute,
-                      List<Impact> impacts) {
+                      List<Impact> impacts, @Nullable String deferralDate, @Nullable String deferralDeadline) {
   }
 
   public record Comment(String key, String login, String htmlText, String markdown, boolean updatable, String createdAt) {

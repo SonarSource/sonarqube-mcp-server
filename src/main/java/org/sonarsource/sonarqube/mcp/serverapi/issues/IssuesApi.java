@@ -23,6 +23,7 @@ import jakarta.annotation.Nullable;
 import org.sonarsource.sonarqube.mcp.serverapi.ServerApiHelper;
 import org.sonarsource.sonarqube.mcp.serverapi.UrlBuilder;
 import org.sonarsource.sonarqube.mcp.serverapi.issues.response.SearchResponse;
+import org.sonarsource.sonarqube.mcp.serverapi.issues.response.TransitionResponse;
 
 import static org.sonarsource.sonarlint.core.http.HttpClient.FORM_URL_ENCODED_CONTENT_TYPE;
 import static org.sonarsource.sonarlint.core.serverapi.UrlUtils.urlEncode;
@@ -51,7 +52,8 @@ public class IssuesApi {
     @Nullable Boolean inNewCodePeriod,
     @Nullable List<String> issueKeys,
     @Nullable Integer page,
-    @Nullable Integer pageSize
+    @Nullable Integer pageSize,
+    boolean includeTransitions
   ) {}
 
   public SearchResponse search(SearchParams params) {
@@ -61,10 +63,16 @@ public class IssuesApi {
     }
   }
 
-  public void doTransition(String issueKey, Transition transition) {
+  @Nullable
+  public TransitionResponse.Issue doTransition(String issueKey, Transition transition, @Nullable String deferralDate) {
     var body = "issue=" + urlEncode(issueKey) + "&transition=" + urlEncode(transition.getStatus());
-    try (var ignored = helper.post(DO_TRANSITION_PATH, FORM_URL_ENCODED_CONTENT_TYPE, body)) {
-      // Response is closed automatically
+    if (deferralDate != null) {
+      body += "&deferralDate=" + urlEncode(deferralDate);
+    }
+    try (var response = helper.post(DO_TRANSITION_PATH, FORM_URL_ENCODED_CONTENT_TYPE, body)) {
+      var responseBody = response.bodyAsString();
+      var result = new Gson().fromJson(responseBody, TransitionResponse.class);
+      return result == null ? null : result.issue();
     }
   }
 
@@ -94,6 +102,7 @@ public class IssuesApi {
     var componentsParamName = helper.isSonarQubeCloud() ? "componentKeys" : "components";
     var newCodePeriodParamName = helper.isSonarQubeCloud() ? "sinceLeakPeriod" : "inNewCodePeriod";
     var builder = new UrlBuilder(SEARCH_PATH)
+      .addParam("additionalFields", params.includeTransitions() ? "transitions" : null)
       .addParam(componentsParamName, mergedComponents(params.projects(), params.files()))
       .addParam("branch", params.branch())
       .addParam("pullRequest", params.pullRequest())
