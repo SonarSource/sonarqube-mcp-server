@@ -29,12 +29,14 @@ guava = "33.7.2-jre"
 auth0-sdk = "5.7.0"
 auth0-jwt = "4.6.2"
 auth0-jwks = "0.24.2"
+json-smart = "2.6.1"
 
 [libraries]
 guava = { module = "com.google.guava:guava", version.ref = "guava" }
 auth0-sdk = { module = "com.auth0:auth0", version.ref = "auth0-sdk" }
 auth0-jwt = { module = "com.auth0:java-jwt", version.ref = "auth0-jwt" }
 auth0-jwks = { module = "com.auth0:jwks-rsa", version.ref = "auth0-jwks" }
+json-smart = { module = "net.minidev:json-smart", version.ref = "json-smart" }
 sonarlint-java-client-utils = { module = "org.sonarsource.sonarlint.core:sonarlint-java-client-utils", version.ref = "sonarlint-core" }
 sonarlint-rpc-java-client = { module = "org.sonarsource.sonarlint.core:sonarlint-rpc-java-client", version.ref = "sonarlint-core" }
 sonarlint-rpc-impl = { module = "org.sonarsource.sonarlint.core:sonarlint-rpc-impl", version.ref = "sonarlint-core" }

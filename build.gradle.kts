@@ -137,6 +137,12 @@ dependencies {
 	testRuntimeOnly(libs.junit.launcher)
 	"sqplugins"(libs.bundles.sonar.analyzers)
 	mockitoAgent(libs.mockito.core) { isTransitive = false }
+
+	constraints {
+		implementation(libs.json.smart) {
+			because("CVE-2026-113602")
+		}
+	}
 }
 
 tasks {
