@@ -35,7 +35,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: SonarSource/mise-action-wrapper@65aa289d3f408f4999d13a52a14cde4f54b48442 # 2.0.0
+      - uses: SonarSource/mise-action-wrapper@e956145fd7f0f6b8963b36f0c0946f2cbe066f5f # 2.3.0
         with:
           version: 2026.6.1
 
@@ -46,7 +46,7 @@ jobs:
           key: cag-binary-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle.properties') }}
 
       - id: build-step
-        uses: SonarSource/ci-github-actions/build-gradle@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
+        uses: SonarSource/ci-github-actions/build-gradle@252f26b1b23aaeed8bb9b74256a72c3c14ffb7c6 # 2.12.0
         with:
           deploy-pull-request: true
           artifactory-reader-role: private-reader
@@ -82,13 +82,13 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: SonarSource/mise-action-wrapper@65aa289d3f408f4999d13a52a14cde4f54b48442 # 2.0.0
+      - uses: SonarSource/mise-action-wrapper@e956145fd7f0f6b8963b36f0c0946f2cbe066f5f # 2.3.0
         with:
           version: 2026.6.1
 
       - name: Vault (Repox Edge reader token)
         id: vault_repox
-        uses: SonarSource/vault-action-wrapper@a7fa5fd4a4e4e0f2593f6137c0812cac196cf4ce # 3.7.0
+        uses: SonarSource/vault-action-wrapper@20728776e291b4027acb3618091a31fa15c61a30 # 3.9.0
         with:
           secrets: |
             development/artifactory-edge-prod/token/{REPO_OWNER_NAME_DASH}-private-reader access_token | ARTIFACTORY_ACCESS_TOKEN;
@@ -185,7 +185,7 @@ jobs:
 
       - name: Configure Maven for fixture caching
         if: steps.hotspot_maven_cache.outputs.cache-hit != 'true' || steps.staging_maven_cache.outputs.cache-hit != 'true'
-        uses: SonarSource/ci-github-actions/config-maven@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
+        uses: SonarSource/ci-github-actions/config-maven@252f26b1b23aaeed8bb9b74256a72c3c14ffb7c6 # 2.12.0
         env:
           BUILD_NUMBER: ${{ github.run_number }}
         with:
@@ -283,14 +283,14 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - uses: SonarSource/mise-action-wrapper@65aa289d3f408f4999d13a52a14cde4f54b48442 # 2.0.0
+      - uses: SonarSource/mise-action-wrapper@e956145fd7f0f6b8963b36f0c0946f2cbe066f5f # 2.3.0
         with:
           version: 2026.6.1
 
       - name: Vault (SonarCloud IT token)
         if: ${{ matrix.suite != 'server' }}
         id: vault_it_token
-        uses: SonarSource/vault-action-wrapper@a7fa5fd4a4e4e0f2593f6137c0812cac196cf4ce # 3.7.0
+        uses: SonarSource/vault-action-wrapper@20728776e291b4027acb3618091a31fa15c61a30 # 3.9.0
         with:
           secrets: |
             development/team/sonarlint/kv/data/sonarcloud-it token | SONARCLOUD_IT_TOKEN;
@@ -298,7 +298,7 @@ jobs:
       - name: Vault (SonarQube Server test license)
         if: ${{ matrix.suite == 'server' }}
         id: vault_server
-        uses: SonarSource/vault-action-wrapper@a7fa5fd4a4e4e0f2593f6137c0812cac196cf4ce # 3.7.0
+        uses: SonarSource/vault-action-wrapper@20728776e291b4027acb3618091a31fa15c61a30 # 3.9.0
         with:
           secrets: |
             development/github/token/licenses-ro token | SQS_LICENSE_TOKEN;
@@ -309,7 +309,7 @@ jobs:
           path: its/build/cag-binary
           key: cag-binary-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('gradle.properties') }}
 
-      - uses: SonarSource/ci-github-actions/config-gradle@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
+      - uses: SonarSource/ci-github-actions/config-gradle@252f26b1b23aaeed8bb9b74256a72c3c14ffb7c6 # 2.12.0
         with:
           artifactory-reader-role: private-reader
           develocity-injection: false
@@ -324,7 +324,7 @@ jobs:
 
       - name: Configure Maven for E2E tests
         if: ${{ matrix.suite == 'cloud' || (matrix.server_maven_fixture && steps.maven_fixture_cache.outputs.cache-hit != 'true') }}
-        uses: SonarSource/ci-github-actions/config-maven@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
+        uses: SonarSource/ci-github-actions/config-maven@252f26b1b23aaeed8bb9b74256a72c3c14ffb7c6 # 2.12.0
         with:
           artifactory-reader-role: private-reader
 
@@ -465,6 +465,6 @@ jobs:
     runs-on: sonar-xs
     name: Promote
     steps:
-      - uses: SonarSource/ci-github-actions/promote@cc547dd4a957a8ca61723d46274df41a337de55e # 2.10.1
+      - uses: SonarSource/ci-github-actions/promote@252f26b1b23aaeed8bb9b74256a72c3c14ffb7c6 # 2.12.0
         with:
           promote-pull-request: true
