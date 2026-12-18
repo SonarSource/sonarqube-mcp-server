@@ -63,14 +63,14 @@ class ProxiedServerITest {
       .contains("Successfully loaded 1 proxied MCP server(s)")
       .contains("Initializing 1 proxied MCP server(s)")
       .contains("Connecting to 'caas'")
-      .contains("Connected to 'caas' - discovered 11 tool(s)")
-      .contains(" - get_source_code", " - get_guidelines")
+      .contains("Connected to 'caas' - discovered 12 tool(s)")
+      .contains(" - get_source_code", " - get_guidelines", " - get_decisions")
       .contains("MCP client manager initialization completed. 1/1 server(s) connected")
-      .contains("Loaded 11 proxied tool(s) from 1/1 server(s)")
+      .contains("Loaded 12 proxied tool(s) from 1/1 server(s)")
       .contains("Forwarded instructions from 1 proxied server(s)")
       .contains("Proxied instructions: ")
       .contains("## Context Augmentation")
-      .contains("All tools loaded: 34 tools after category filtering");
+      .contains("All tools loaded: 35 tools after category filtering");
   }
 
   @Test
@@ -78,8 +78,8 @@ class ProxiedServerITest {
     assertThat(additionalToolsetsServerContainer.isRunning()).isTrue();
 
     assertThat(additionalToolsetsServerContainer.getLogs())
-      .contains("Loaded 11 proxied tool(s) from 1/1 server(s)")
-      .contains("All tools loaded: 43 tools after category filtering");
+      .contains("Loaded 12 proxied tool(s) from 1/1 server(s)")
+      .contains("All tools loaded: 44 tools after category filtering");
   }
 
   @Test
