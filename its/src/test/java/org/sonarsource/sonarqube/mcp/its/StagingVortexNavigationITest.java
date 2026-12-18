@@ -82,7 +82,7 @@ class StagingVortexNavigationITest {
   void should_find_java_signatures_and_bodies() {
     var signaturePattern = "\\bwelcome\\(";
     var signatures = client.call("search_by_signature_patterns", Map.of(
-      "include_code_regex_list", List.of(signaturePattern), "include_glob", "**/*.java"));
+      "include_code_regex_list", List.of(signaturePattern), "include_globs", List.of("**/*.java")));
     assertThat(signatures.getAsJsonArray(signaturePattern)).singleElement().satisfies(entry -> {
       var signature = entry.getAsJsonObject();
       assertThat(signature.get("fqn").getAsString()).isEqualTo(WELCOME_FQN);
@@ -91,7 +91,7 @@ class StagingVortexNavigationITest {
 
     var bodyPattern = "name\\.strip";
     var bodies = client.call("search_by_body_patterns", Map.of(
-      "include_code_regex_list", List.of(bodyPattern), "include_glob", "**/*.java"));
+      "include_code_regex_list", List.of(bodyPattern), "include_globs", List.of("**/*.java")));
     assertThat(bodies.getAsJsonArray(bodyPattern)).singleElement().satisfies(entry -> {
       var body = entry.getAsJsonObject();
       assertThat(body.get("fqn").getAsString()).isEqualTo(FORMAT_NAME_FQN);

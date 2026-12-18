@@ -273,7 +273,7 @@ public class BackendService {
         getSonarLintUserHome().toString(),
         null,
         false,
-        new LanguageSpecificRequirements(null, false),
+        new LanguageSpecificRequirements(null, null),
         false,
         null,
         LogLevel.DEBUG));

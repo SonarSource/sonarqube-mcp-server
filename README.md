@@ -1342,8 +1342,8 @@ On SonarQube Server, stdio lists Vortex context tools and `run_advanced_code_ana
 - **search_by_signature_patterns** - Find code elements (classes, methods, interfaces, ...) by their declaration signatures using regex patterns.
     - `include_code_regex_list` - List of regex patterns to match against signatures - _Required String[]_
     - `exclude_code_regex_list` - List of regex patterns to exclude from results - _String[]_
-    - `include_glob` - File filter glob pattern (e.g., `*.java`) - _String_
-    - `exclude_glob` - File exclusion glob pattern - _String_
+    - `include_globs` - Only search files matching any of these glob patterns (e.g., `**/*.java`) - _String[]_
+    - `exclude_globs` - Skip files matching any of these glob patterns, even if they match `include_globs` - _String[]_
     - `fields` - Comma-separated list of fields to include in the response - _String_
     - `limit` - Maximum number of results to return (default: 10) - _Integer_
     - `regex_lists_operator` - How to combine multiple patterns: `OR` (default) or `AND` - _String_
@@ -1352,8 +1352,8 @@ On SonarQube Server, stdio lists Vortex context tools and `run_advanced_code_ana
 - **search_by_body_patterns** - Find code elements by their implementation body using regex patterns. Useful for locating where APIs or patterns are actually used.
     - `include_code_regex_list` - List of regex patterns to match in code bodies - _Required String[]_
     - `exclude_code_regex_list` - List of regex patterns to exclude from results - _String[]_
-    - `include_glob` - File filter glob pattern - _String_
-    - `exclude_glob` - File exclusion glob pattern - _String_
+    - `include_globs` - Only search files matching any of these glob patterns - _String[]_
+    - `exclude_globs` - Skip files matching any of these glob patterns, even if they match `include_globs` - _String[]_
     - `fields` - Comma-separated list of fields to include in the response - _String_
     - `limit` - Maximum number of results to return (default: 10) - _Integer_
     - `regex_lists_operator` - How to combine multiple patterns: `OR` (default) or `AND` - _String_

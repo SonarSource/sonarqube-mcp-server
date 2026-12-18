@@ -1,10 +1,10 @@
 [versions]
-sonarlint-core = "12.5.0.88532"
+sonarlint-core = "12.6.0.88767"
 
 sonarqube = "7.6.0.18749"
 
 spotless = "8.12.0"
-artifactory-plugin = "6.0.5"
+artifactory-plugin = "6.0.6"
 cyclonedx-plugin = "3.6.1"
 
 sonar-php = "3.58.0.16263"
