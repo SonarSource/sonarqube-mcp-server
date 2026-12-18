@@ -20,6 +20,9 @@ import com.google.gson.JsonElement;
 import java.io.IOException;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -27,6 +30,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class StagingIssueTriageITest {
 
@@ -37,6 +41,40 @@ class StagingIssueTriageITest {
       var issueKey = findOpenIssueKey(client, project);
 
       changeStatusAndVerify(client, project, issueKey, "accept", "ACCEPTED");
+      changeStatusAndVerify(client, project, issueKey, "reopen", "OPEN");
+    }
+  }
+
+  @Test
+  void should_defer_and_reopen_an_issue(@TempDir Path workspace, @TempDir Path storage) throws IOException, InterruptedException {
+    try (var project = SonarCloudStagingProject.createAnalyzed(workspace);
+      var client = SonarCloudStagingTestClient.start(storage, "issues", false)) {
+      var issueKey = findOpenIssueKey(client, project);
+      Map<String, Object> query = Map.of("projectKeys", List.of(project.projectKey()), "issueKey", List.of(issueKey));
+      var transitionsQuery = new HashMap<>(query);
+      transitionsQuery.put("includeTransitions", true);
+      var issue = client.call("search_sonar_issues_in_projects", transitionsQuery).getAsJsonArray("issues").get(0).getAsJsonObject();
+      assumeTrue(issue.has("transitions") && issue.getAsJsonArray("transitions").asList().stream()
+        .anyMatch(t -> "defer".equals(t.getAsString())), "Staging organization/settings do not allow deferral of the fixture issue");
+      var date = LocalDate.now(ZoneOffset.UTC).plusDays(2);
+      if (issue.has("deferralDeadline")) {
+        var deadline = LocalDate.parse(issue.get("deferralDeadline").getAsString());
+        if (deadline.isBefore(date)) {
+          date = deadline;
+        }
+      }
+      assumeTrue(date.isAfter(LocalDate.now(ZoneOffset.UTC)), "Deferral deadline leaves no valid future deferral date");
+      var deferralDate = date.toString();
+      var result = client.call("change_sonar_issue_status", Map.of("key", issueKey, "status", "defer", "deferralDate", deferralDate));
+      assertThat(result.get("issueStatus").getAsString()).isIn("DEFERRED", "ACCEPTED");
+      assertThat(result.get("newStatus").getAsString()).isEqualTo("defer");
+      assertThat(result.get("deferralDate").getAsString()).startsWith(deferralDate);
+      await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofSeconds(1)).untilAsserted(() -> {
+        var deferred = client.call("search_sonar_issues_in_projects", query).getAsJsonArray("issues").get(0).getAsJsonObject();
+        assertThat(deferred.get("issueStatus")).isEqualTo(result.get("issueStatus"));
+        assertThat(deferred.get("deferralDate").getAsString()).startsWith(deferralDate);
+      });
+
       changeStatusAndVerify(client, project, issueKey, "reopen", "OPEN");
     }
   }

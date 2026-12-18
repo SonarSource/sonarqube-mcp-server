@@ -17,12 +17,15 @@
 package org.sonarsource.sonarqube.mcp.tools.issues;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import jakarta.annotation.Nullable;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
 public record ChangeIssueStatusToolResponse(
   boolean success,
   String message,
   String issueKey,
-  String newStatus
+  String newStatus,
+  @Nullable String issueStatus,
+  @Nullable String deferralDate
 ) {}
 

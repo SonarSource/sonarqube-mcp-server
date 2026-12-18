@@ -29,6 +29,11 @@ public record SearchIssuesToolResponse(
   Paging paging
 ) {
   
+  /**
+   * @param deferralDate Cloud only; the issue's deferral end date
+   * @param deferralDeadline Cloud only; the latest allowed deferral date
+   */
+  @JsonInclude(JsonInclude.Include.NON_NULL)
   public record Issue(
     String key,
     String rule,
@@ -41,7 +46,11 @@ public record SearchIssuesToolResponse(
     String cleanCodeAttributeCategory,
     String author,
     String creationDate,
-    @Nullable TextRange textRange
+    @Nullable TextRange textRange,
+    @Nullable String issueStatus,
+    @Nullable String deferralDate,
+    @Nullable String deferralDeadline,
+    @Nullable List<String> transitions
   ) {}
   
   public record TextRange(

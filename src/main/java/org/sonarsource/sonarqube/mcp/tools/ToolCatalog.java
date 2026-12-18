@@ -111,7 +111,7 @@ public final class ToolCatalog {
     register(new SystemLogsTool(provider));
     register(new SystemPingTool(provider));
     register(new SystemStatusTool(provider));
-    register(new ChangeIssueStatusTool(provider));
+    register(new ChangeIssueStatusTool(provider, cloud));
     register(new SearchMyProjectsTool(provider, cloud));
     register(new SearchIssuesTool(provider, cloud));
     var startupHotspotDeprecation = HotspotDeprecation.resolve(capabilities, configuration::isToolCategoryEnabled);
