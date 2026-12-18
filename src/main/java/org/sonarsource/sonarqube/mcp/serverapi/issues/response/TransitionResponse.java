@@ -20,6 +20,7 @@ import jakarta.annotation.Nullable;
 
 public record TransitionResponse(@Nullable Issue issue) {
 
+  // Intentionally mirrors the backend's nested issue object without coupling to the search response.
   public record Issue(@Nullable String issueStatus, @Nullable String deferralDate) {}
 
 }

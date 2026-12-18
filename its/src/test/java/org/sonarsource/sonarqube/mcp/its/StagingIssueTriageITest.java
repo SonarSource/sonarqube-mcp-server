@@ -63,20 +63,19 @@ class StagingIssueTriageITest {
           date = deadline;
         }
       }
+      assumeTrue(date.isAfter(LocalDate.now(ZoneOffset.UTC)), "Deferral deadline leaves no valid future deferral date");
       var deferralDate = date.toString();
       var result = client.call("change_sonar_issue_status", Map.of("key", issueKey, "status", "defer", "deferralDate", deferralDate));
-      try {
-        assertThat(result.get("issueStatus").getAsString()).isIn("DEFERRED", "ACCEPTED");
-        assertThat(result.get("newStatus").getAsString()).isEqualTo("defer");
-        assertThat(result.get("deferralDate").getAsString()).startsWith(deferralDate);
-        await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofSeconds(1)).untilAsserted(() -> {
-          var deferred = client.call("search_sonar_issues_in_projects", query).getAsJsonArray("issues").get(0).getAsJsonObject();
-          assertThat(deferred.get("issueStatus")).isEqualTo(result.get("issueStatus"));
-          assertThat(deferred.get("deferralDate").getAsString()).startsWith(deferralDate);
-        });
-      } finally {
-        changeStatusAndVerify(client, project, issueKey, "reopen", "OPEN");
-      }
+      assertThat(result.get("issueStatus").getAsString()).isIn("DEFERRED", "ACCEPTED");
+      assertThat(result.get("newStatus").getAsString()).isEqualTo("defer");
+      assertThat(result.get("deferralDate").getAsString()).startsWith(deferralDate);
+      await().atMost(Duration.ofSeconds(30)).pollInterval(Duration.ofSeconds(1)).untilAsserted(() -> {
+        var deferred = client.call("search_sonar_issues_in_projects", query).getAsJsonArray("issues").get(0).getAsJsonObject();
+        assertThat(deferred.get("issueStatus")).isEqualTo(result.get("issueStatus"));
+        assertThat(deferred.get("deferralDate").getAsString()).startsWith(deferralDate);
+      });
+
+      changeStatusAndVerify(client, project, issueKey, "reopen", "OPEN");
     }
   }
 

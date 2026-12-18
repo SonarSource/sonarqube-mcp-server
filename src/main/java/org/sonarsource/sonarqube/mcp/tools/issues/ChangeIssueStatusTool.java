@@ -39,7 +39,7 @@ public class ChangeIssueStatusTool extends Tool {
 
   private static final ToolAvailability REGISTRATION_AVAILABILITY = ToolAvailability.inCategory(ToolCategory.ISSUES);
 
-  private static final String[] VALID_STATUSES = {"accept", "falsepositive", "reopen"};
+  private static final String[] SERVER_STATUSES = {"accept", "falsepositive", "reopen"};
   private static final String[] CLOUD_STATUSES = {"accept", "falsepositive", "reopen", "defer"};
 
   private final ServerApiProvider serverApiProvider;
@@ -48,7 +48,7 @@ public class ChangeIssueStatusTool extends Tool {
   public ChangeIssueStatusTool(ServerApiProvider serverApiProvider, boolean isSonarQubeCloud) {
     super(buildToolDefinition(isSonarQubeCloud), REGISTRATION_AVAILABILITY);
     this.serverApiProvider = serverApiProvider;
-    this.validStatuses = isSonarQubeCloud ? CLOUD_STATUSES : VALID_STATUSES;
+    this.validStatuses = isSonarQubeCloud ? CLOUD_STATUSES : SERVER_STATUSES;
   }
 
   private static McpSchema.Tool buildToolDefinition(boolean cloud) {
@@ -61,7 +61,7 @@ public class ChangeIssueStatusTool extends Tool {
         An example request could be: I would like to accept the issue having the key "AX-HMISMFixnZED"
         You can optionally add a comment to explain your triage decision.""")
       .addRequiredStringProperty(KEY_PROPERTY, "The key of the issue which status should be changed")
-      .addRequiredEnumProperty(STATUS_PROPERTY, cloud ? CLOUD_STATUSES : VALID_STATUSES, "The new status of the issue")
+      .addRequiredEnumProperty(STATUS_PROPERTY, cloud ? CLOUD_STATUSES : SERVER_STATUSES, "The new status of the issue")
       .addStringProperty(COMMENT_PROPERTY, "An optional comment explaining the status change");
     if (cloud) {
       builder.addStringProperty(DEFERRAL_DATE_PROPERTY, "yyyy-MM-dd. Required only for defer. Must not be after the issue's deferralDeadline when present.");

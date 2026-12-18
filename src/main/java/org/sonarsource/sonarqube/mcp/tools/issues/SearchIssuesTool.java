@@ -49,7 +49,7 @@ public class SearchIssuesTool extends Tool {
   
   private static final String[] VALID_SEVERITIES = {"INFO", "LOW", "MEDIUM", "HIGH", "BLOCKER"};
   private static final String[] VALID_IMPACT_SOFTWARE_QUALITIES = {"MAINTAINABILITY", "RELIABILITY", "SECURITY"};
-  private static final String[] VALID_ISSUE_STATUSES = {"OPEN", "CONFIRMED", "FALSE_POSITIVE", "ACCEPTED", "FIXED", "IN_SANDBOX"};
+  private static final String[] SERVER_ISSUE_STATUSES = {"OPEN", "CONFIRMED", "FALSE_POSITIVE", "ACCEPTED", "FIXED", "IN_SANDBOX"};
   private static final String[] CLOUD_ISSUE_STATUSES = {"OPEN", "CONFIRMED", "FALSE_POSITIVE", "ACCEPTED", "FIXED", "DEFERRED"};
 
   private final ServerApiProvider serverApiProvider;
@@ -59,7 +59,7 @@ public class SearchIssuesTool extends Tool {
     super(buildToolDefinition(isSonarQubeCloud),
       REGISTRATION_AVAILABILITY);
     this.serverApiProvider = serverApiProvider;
-    this.validIssueStatuses = isSonarQubeCloud ? CLOUD_ISSUE_STATUSES : VALID_ISSUE_STATUSES;
+    this.validIssueStatuses = isSonarQubeCloud ? CLOUD_ISSUE_STATUSES : SERVER_ISSUE_STATUSES;
   }
 
   private static McpSchema.Tool buildToolDefinition(boolean isSonarQubeCloud) {
@@ -76,7 +76,7 @@ public class SearchIssuesTool extends Tool {
       .addBranchAndPullRequestProperties()
       .addEnumArrayProperty(SEVERITIES_PROPERTY, VALID_SEVERITIES, "An optional list of severities to filter by")
       .addEnumArrayProperty(IMPACT_SOFTWARE_QUALITIES_PROPERTY, VALID_IMPACT_SOFTWARE_QUALITIES, "An optional list of software qualities to filter by")
-      .addEnumArrayProperty(ISSUE_STATUSES_PROPERTY, isSonarQubeCloud ? CLOUD_ISSUE_STATUSES : VALID_ISSUE_STATUSES, "An optional list of issue statuses to filter by")
+      .addEnumArrayProperty(ISSUE_STATUSES_PROPERTY, isSonarQubeCloud ? CLOUD_ISSUE_STATUSES : SERVER_ISSUE_STATUSES, "An optional list of issue statuses to filter by")
       .addArrayProperty(TAGS_PROPERTY, "string", "An optional list of issue tags to filter by. Tags are lowercase, e.g. ['security','convention']")
       .addBooleanProperty(IN_NEW_CODE_PERIOD_PROPERTY, "Only return issues in the new code period. Requires exactly one entry across projectKeys and files")
       .addArrayProperty(ISSUE_KEY_PROPERTY, "string", "An optional list of issue keys to fetch specific issues")
