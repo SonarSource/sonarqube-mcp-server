@@ -17,6 +17,7 @@
 package org.sonarsource.sonarqube.mcp.its;
 
 import java.time.Duration;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.GenericContainer;
 import org.testcontainers.junit.jupiter.Container;
@@ -42,6 +43,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ProxiedServerITest {
 
   private static final String BINARY_PATH = "binaries/sonar-context-augmentation";
+  private static final Pattern CAG_DISCOVERED_TOOLS = Pattern.compile("Connected to 'caas' - discovered (\\d+) tool\\(s\\)");
+  private static final int MIN_CAG_TOOL_COUNT = 11;
+  private static final int DEFAULT_TOOLSETS_OWN_TOOL_COUNT = 23;
+  private static final int ADDITIONAL_TOOLSETS_OWN_TOOL_COUNT = 32;
 
   @Container
   private static final GenericContainer<?> stdioServerContainer = createStdioServerContainer("DEFAULT-TOOLSETS-Container");
@@ -58,28 +63,40 @@ class ProxiedServerITest {
   void should_load_default_toolsets_with_proxied_tools() {
     assertThat(stdioServerContainer.isRunning()).isTrue();
 
-    assertThat(stdioServerContainer.getLogs())
+    var logs = stdioServerContainer.getLogs();
+    var proxiedToolCount = discoveredProxiedToolCount(logs);
+    assertThat(logs)
       .contains("Loading proxied MCP servers configuration")
       .contains("Successfully loaded 1 proxied MCP server(s)")
       .contains("Initializing 1 proxied MCP server(s)")
       .contains("Connecting to 'caas'")
-      .contains("Connected to 'caas' - discovered 12 tool(s)")
-      .contains(" - get_source_code", " - get_guidelines", " - get_decisions")
+      .contains(" - get_source_code", " - get_guidelines")
       .contains("MCP client manager initialization completed. 1/1 server(s) connected")
-      .contains("Loaded 12 proxied tool(s) from 1/1 server(s)")
+      .contains("Loaded " + proxiedToolCount + " proxied tool(s) from 1/1 server(s)")
       .contains("Forwarded instructions from 1 proxied server(s)")
       .contains("Proxied instructions: ")
       .contains("## Context Augmentation")
-      .contains("All tools loaded: 35 tools after category filtering");
+      .contains("All tools loaded: " + (DEFAULT_TOOLSETS_OWN_TOOL_COUNT + proxiedToolCount) + " tools after category filtering");
   }
 
   @Test
   void should_load_additional_toolsets_with_proxied_tools() {
     assertThat(additionalToolsetsServerContainer.isRunning()).isTrue();
 
-    assertThat(additionalToolsetsServerContainer.getLogs())
-      .contains("Loaded 12 proxied tool(s) from 1/1 server(s)")
-      .contains("All tools loaded: 44 tools after category filtering");
+    var logs = additionalToolsetsServerContainer.getLogs();
+    var proxiedToolCount = discoveredProxiedToolCount(logs);
+    assertThat(logs)
+      .contains("Loaded " + proxiedToolCount + " proxied tool(s) from 1/1 server(s)")
+      .contains("All tools loaded: " + (ADDITIONAL_TOOLSETS_OWN_TOOL_COUNT + proxiedToolCount) + " tools after category filtering");
+  }
+
+  // CAG adds Compass tools such as get_decisions only while Compass is enabled for the staging org
+  private static int discoveredProxiedToolCount(String logs) {
+    var matcher = CAG_DISCOVERED_TOOLS.matcher(logs);
+    assertThat(matcher.find()).as("CAG tool discovery log line").isTrue();
+    var count = Integer.parseInt(matcher.group(1));
+    assertThat(count).isGreaterThanOrEqualTo(MIN_CAG_TOOL_COUNT);
+    return count;
   }
 
   @Test
