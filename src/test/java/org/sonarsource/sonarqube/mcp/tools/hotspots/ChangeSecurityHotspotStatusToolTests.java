@@ -42,7 +42,7 @@ class ChangeSecurityHotspotStatusToolTests {
     assertThat(tool.annotations().openWorldHint()).isTrue();
     assertThat(tool.annotations().readOnlyHint()).isFalse();
     assertThat(tool.annotations().idempotentHint()).isFalse();
-    assertThat(tool.annotations().destructiveHint()).isFalse();
+    assertThat(tool.annotations().destructiveHint()).isTrue();
 
     assertThat(tool.description()).endsWith("review decision.\n" + HotspotDeprecation.DEPRECATION_NOTICE);
     assertThat(tool.outputSchema()).isNull();

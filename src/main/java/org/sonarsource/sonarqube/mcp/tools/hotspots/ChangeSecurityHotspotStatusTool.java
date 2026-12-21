@@ -44,6 +44,7 @@ public class ChangeSecurityHotspotStatusTool extends Tool {
     super(ToolDefinitionBuilder.builder()
       .setName(TOOL_NAME)
       .setTitle("Change SonarQube Security Hotspot Status")
+      .setDestructiveHint()
       .setDescription(startupDeprecation.describe("""
         Change the status of a Security Hotspot to review it. When marking as REVIEWED, you must specify a resolution.
         - TO_REVIEW: Mark the Security Hotspot as needing review
