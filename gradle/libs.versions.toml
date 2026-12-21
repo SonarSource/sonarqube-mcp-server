@@ -1,5 +1,5 @@
 [versions]
-sonarlint-core = "12.6.0.88767"
+sonarlint-core = "12.6.0.88837"
 
 sonarqube = "7.6.0.18749"
 
