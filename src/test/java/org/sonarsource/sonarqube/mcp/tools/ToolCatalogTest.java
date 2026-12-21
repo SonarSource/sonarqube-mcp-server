@@ -45,6 +45,7 @@ import org.sonarsource.sonarqube.mcp.tools.projects.SearchMyProjectsTool;
 import org.sonarsource.sonarqube.mcp.tools.proxied.ProxiedMcpTool;
 import org.sonarsource.sonarqube.mcp.tools.sources.GetRawSourceTool;
 import org.sonarsource.sonarqube.mcp.tools.system.SystemPingTool;
+import org.sonarsource.sonarqube.mcp.transport.McpJsonMappers;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -163,6 +164,39 @@ class ToolCatalogTest {
     assertThat(catalog.needsLocalAnalyzers()).isEqualTo(toolset.equals("analysis"));
     assertThat(catalog.advancedAnalysisRegistered()).isFalse();
     verifyNoInteractions(provider, backend);
+  }
+
+  @ParameterizedTest
+  @ValueSource(booleans = {false, true})
+  void it_should_serialize_hosted_tool_annotations_and_preserve_read_only_filtering(boolean cloud) throws Exception {
+    var capabilities = new ToolCapabilities(cloud, true, cloud, true, cloud, false, NONE);
+    var toolsets = ToolCategory.all().stream().map(ToolCategory::getKey).collect(Collectors.joining(","));
+    var environment = Map.of("SONARQUBE_TRANSPORT", "http", "SONARQUBE_IS_CLOUD", Boolean.toString(cloud), "SONARQUBE_TOOLSETS", toolsets);
+    var all = catalog(environment, capabilities, List.of());
+    var definitions = all.enabledTools().stream().map(Tool::definition).toList();
+    var json = McpJsonMappers.DEFAULT.writeValueAsString(new McpSchema.ListToolsResult(definitions, null));
+    var listed = McpJsonMappers.DEFAULT.readValue(json, McpSchema.ListToolsResult.class).tools();
+    var destructive = Set.of("change_sonar_issue_status", "change_security_hotspot_status", "architecture_set");
+    var writes = cloud
+      ? Set.of("change_sonar_issue_status", "change_security_hotspot_status", "architecture_set", "create_webhook", "start_agentic_readiness_assessment")
+      : Set.of("change_sonar_issue_status", "change_security_hotspot_status", "architecture_set", "create_webhook");
+
+    assertThat(listed).hasSize(31);
+    assertThat(listed).extracting(McpSchema.Tool::name).containsAll(writes);
+    assertThat(listed).allSatisfy(tool -> {
+      assertThat(tool.title()).as("Title for %s", tool.name()).isNotBlank().contains(" ");
+      assertThat(tool.annotations()).as("Annotations for %s", tool.name()).isNotNull();
+      assertThat(tool.annotations().readOnlyHint()).as("Read-only hint for %s", tool.name()).isEqualTo(!writes.contains(tool.name()));
+      assertThat(tool.annotations().destructiveHint()).as("Destructive hint for %s", tool.name()).isEqualTo(destructive.contains(tool.name()));
+    });
+
+    var readOnlyEnvironment = new HashMap<>(environment);
+    readOnlyEnvironment.put("SONARQUBE_READ_ONLY", "true");
+    var readOnly = catalog(readOnlyEnvironment, capabilities, List.of());
+    assertThat(readOnly.enabledTools()).extracting(tool -> tool.definition().name())
+      .containsExactlyInAnyOrderElementsOf(listed.stream().map(McpSchema.Tool::name).filter(name -> !writes.contains(name)).toList());
+    assertThat(readOnly.supportedTools()).extracting(tool -> tool.definition().name())
+      .containsExactlyInAnyOrderElementsOf(listed.stream().map(McpSchema.Tool::name).toList());
   }
 
   private ToolCatalog catalog(Map<String, String> overrides, ToolCapabilities capabilities, List<Tool> proxiedTools) {

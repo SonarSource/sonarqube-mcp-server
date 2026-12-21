@@ -19,6 +19,22 @@ The startup gate applies to both HTTP and stdio. HTTP adds caller-specific permi
 5. Declare a `private static final ToolAvailability REGISTRATION_AVAILABILITY` on the tool and pass it to `super` with the definition. Register the instance in `ToolCatalog` with `register(new FooTool(...))`; the catalog reads its availability. Use `isEnabledFor()` for caller-specific checks when needed, not as a substitute for known startup gates.
 6. Add regression coverage through the MCP harness and update the user reference.
 
+## Tool annotations
+
+Each built-in tool has a human-readable title. Read tools set `readOnlyHint: true`.
+Writes keep `readOnlyHint: false`, so read-only mode excludes them.
+
+Issue and Security Hotspot status changes set `destructiveHint: true` because they replace
+existing triage state. Architecture writes also use this hint because they can replace or
+remove existing architecture data.
+
+`create_webhook` keeps `destructiveHint: false`: it adds a webhook without replacing an
+existing one. This is still a write that configures future outbound notifications to the
+specified URL. `start_agentic_readiness_assessment` also keeps `destructiveHint: false`:
+it creates an assessment and starts asynchronous work without replacing existing results.
+Both tools keep `readOnlyHint: false`. These hints describe effects; they do not grant permissions.
+Proxied tools retain the annotations supplied by their upstream server.
+
 ## Registration availability
 
 Ordinary tools need only their categories:
