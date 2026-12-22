@@ -22,9 +22,12 @@ The startup gate applies to both HTTP and stdio. HTTP adds caller-specific permi
 ## Tool annotations
 
 - Give each tool a human-readable title.
-- Set `readOnlyHint` for tools that do not modify state.
-- Set `destructiveHint` for tools that can replace or remove existing data.
-- Keep both hints false for purely additive writes.
+
+Choose exactly one effect on `ToolDefinitionBuilder` before calling `build()`:
+
+- Use `setReadOnlyHint()` for tools that do not modify state.
+- Use `setAdditiveWrite()` for purely additive writes such as creating a webhook. Both hints are false.
+- Use `setDestructiveHint()` for writes that can replace or remove data, including changing an existing IDE setting.
 
 Annotations describe tool effects and do not grant permissions.
 

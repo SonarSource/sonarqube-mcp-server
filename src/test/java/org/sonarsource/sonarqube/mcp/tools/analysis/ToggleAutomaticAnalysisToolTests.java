@@ -50,7 +50,7 @@ class ToggleAutomaticAnalysisToolTests {
     assertThat(underTest.definition().annotations().readOnlyHint()).isFalse();
     assertThat(underTest.definition().annotations().openWorldHint()).isTrue();
     assertThat(underTest.definition().annotations().idempotentHint()).isFalse();
-    assertThat(underTest.definition().annotations().destructiveHint()).isFalse();
+    assertThat(underTest.definition().annotations().destructiveHint()).isTrue();
 
     assertThat(underTest.definition().outputSchema()).isNull();
   }

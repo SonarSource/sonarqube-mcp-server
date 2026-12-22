@@ -62,6 +62,7 @@ public class StartAgenticReadinessAssessmentTool extends Tool {
   public StartAgenticReadinessAssessmentTool(ServerApiProvider serverApiProvider, @Nullable String configuredProjectKey) {
     super(ToolDefinitionBuilder.builder()
       .setName(TOOL_NAME)
+      .setAdditiveWrite()
       .setTitle("Start Agentic Readiness Assessment")
       .setDescription(
         "Start an agentic readiness assessment for a project. Pass a branch to assess code changes you have "

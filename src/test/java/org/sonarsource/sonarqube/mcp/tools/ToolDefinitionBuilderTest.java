@@ -20,14 +20,27 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static org.assertj.core.api.InstanceOfAssertFactories.MAP;
 
 class ToolDefinitionBuilderTest {
 
   @Test
-  void it_should_keep_annotation_defaults_for_unrelated_tools() {
-    var annotations = ToolDefinitionBuilder.builder().setName("standard_tool").setDescription("Standard tool").build().annotations();
+  void it_should_require_an_explicit_effect() {
+    var builder = ToolDefinitionBuilder.builder().setName("unclassified").setDescription("Unclassified tool");
+    assertThatIllegalStateException().isThrownBy(builder::build).withMessageContaining("Missing effect for tool unclassified");
+  }
+
+  @Test
+  void it_should_reject_conflicting_effects() {
+    var builder = ToolDefinitionBuilder.builder().setReadOnlyHint();
+    assertThatIllegalStateException().isThrownBy(builder::setDestructiveHint).withMessageContaining("already set");
+  }
+
+  @Test
+  void it_should_mark_additive_writes_as_non_destructive() {
+    var annotations = ToolDefinitionBuilder.builder().setName("standard_tool").setDescription("Standard tool").setAdditiveWrite().build().annotations();
 
     assertThat(annotations.readOnlyHint()).isFalse();
     assertThat(annotations.destructiveHint()).isFalse();
@@ -49,6 +62,7 @@ class ToolDefinitionBuilderTest {
   @Test
   void it_should_exclude_organization_from_standard_tool_schemas() {
     var definition = ToolDefinitionBuilder.builder()
+      .setReadOnlyHint()
       .setName("standard_tool")
       .setDescription("Standard tool")
       .addRequiredStringProperty(ToolParameters.PROJECT_KEY, "Project key")
@@ -63,6 +77,7 @@ class ToolDefinitionBuilderTest {
   @Test
   void it_should_include_optional_organization_in_cloud_tool_schemas() {
     var definition = ToolDefinitionBuilder.cloudBuilder()
+      .setReadOnlyHint()
       .setName("cloud_tool")
       .setDescription("Cloud tool")
       .addRequiredStringProperty(ToolParameters.PROJECT_KEY, "Project key")
@@ -100,6 +115,7 @@ class ToolDefinitionBuilderTest {
   @Test
   void it_should_advertise_integer_bounds_when_provided() {
     var definition = ToolDefinitionBuilder.builder()
+      .setReadOnlyHint()
       .setName("bounded_tool")
       .setDescription("Bounded tool")
       .addIntegerProperty("depth", "Levels", 1, 64)

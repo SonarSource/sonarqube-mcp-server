@@ -301,6 +301,8 @@ class OAuthScopeHttpTest {
     var definition = ToolDefinitionBuilder.builder().setName(name).setDescription(name);
     if (readOnly) {
       definition.setReadOnlyHint();
+    } else {
+      definition.setAdditiveWrite();
     }
     return new Tool(definition.build(), ToolCategory.ISSUES) {
       @Override

@@ -33,6 +33,7 @@ public class ToggleAutomaticAnalysisTool extends Tool {
   public ToggleAutomaticAnalysisTool(SonarQubeIdeBridgeClient bridgeClient) {
     super(ToolDefinitionBuilder.builder()
       .setName(TOOL_NAME)
+      .setDestructiveHint()
       .setTitle("Toggle SonarQube for IDE Automatic Analysis")
       .setDescription("Enable or disable SonarQube for IDE automatic analysis. " +
         "When enabled, SonarQube for IDE will automatically analyze files as they are modified in the working directory. " +

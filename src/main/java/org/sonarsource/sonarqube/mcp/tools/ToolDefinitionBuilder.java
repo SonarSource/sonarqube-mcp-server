@@ -52,8 +52,12 @@ public class ToolDefinitionBuilder {
   private String name;
   private String title;
   private String description;
-  private boolean isReadOnly;
-  private boolean isDestructive;
+  @Nullable
+  private Effect effect;
+
+  private enum Effect {
+    READ_ONLY, ADDITIVE_WRITE, DESTRUCTIVE_WRITE
+  }
 
   public ToolDefinitionBuilder() {
     this.properties = new HashMap<>();
@@ -212,15 +216,25 @@ public class ToolDefinitionBuilder {
    * Marks this tool as read-only, indicating it only reads data and doesn't modify any state.
    */
   public ToolDefinitionBuilder setReadOnlyHint() {
-    this.isReadOnly = true;
-    return this;
+    return setEffect(Effect.READ_ONLY);
+  }
+
+  public ToolDefinitionBuilder setAdditiveWrite() {
+    return setEffect(Effect.ADDITIVE_WRITE);
   }
 
   /**
    * Marks this tool as capable of removing or replacing existing data.
    */
   public ToolDefinitionBuilder setDestructiveHint() {
-    this.isDestructive = true;
+    return setEffect(Effect.DESTRUCTIVE_WRITE);
+  }
+
+  private ToolDefinitionBuilder setEffect(Effect effect) {
+    if (this.effect != null) {
+      throw new IllegalStateException("Tool effect already set to " + this.effect);
+    }
+    this.effect = effect;
     return this;
   }
 
@@ -233,6 +247,10 @@ public class ToolDefinitionBuilder {
       throw new IllegalStateException("Cannot set a required property that does not exist.");
     }
 
+    if (effect == null) {
+      throw new IllegalStateException("Missing effect for tool " + name);
+    }
+
     var inputSchema = new HashMap<String, Object>();
     inputSchema.put(TYPE_PROPERTY_NAME, OBJECT_TYPE);
     inputSchema.put(PROPERTIES_PROPERTY_NAME, properties);
@@ -241,8 +259,8 @@ public class ToolDefinitionBuilder {
 
     var toolAnnotations = new McpSchema.ToolAnnotations(
       null,
-      isReadOnly,
-      isDestructive,
+      effect == Effect.READ_ONLY,
+      effect == Effect.DESTRUCTIVE_WRITE,
       false,
       true,
       null);
