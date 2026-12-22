@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import jakarta.annotation.Nullable;
 
 public class ToolDefinitionBuilder {
@@ -213,7 +214,7 @@ public class ToolDefinitionBuilder {
   }
 
   public ToolDefinitionBuilder setEffect(Effect effect) {
-    java.util.Objects.requireNonNull(effect, "effect");
+    Objects.requireNonNull(effect, "effect");
     if (this.effect != null) {
       throw new IllegalStateException("Tool effect already set to " + this.effect);
     }
