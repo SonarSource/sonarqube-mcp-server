@@ -74,7 +74,7 @@ public class ListBranchesTool extends Tool {
         "Filter branches by type. ALL (default) returns all analyzed branches; LONG returns long-lived branches only; SHORT returns short-lived branches only.");
     }
 
-    return builder.setReadOnlyHint().build();
+    return builder.setEffect(ToolDefinitionBuilder.Effect.READ_ONLY).build();
   }
 
   @Override

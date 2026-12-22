@@ -35,7 +35,7 @@ class ToolSchemaTest {
   @Test
   void it_should_serialize_all_builtin_property_types_in_alphabetical_key_order() throws Exception {
     var definition = tool(ToolDefinitionBuilder.builder()
-      .setReadOnlyHint()
+      .setEffect(ToolDefinitionBuilder.Effect.READ_ONLY)
       .setName("builtin")
       .setDescription("Built-in tool")
       .addRequiredStringProperty("z", "String")
@@ -113,7 +113,7 @@ class ToolSchemaTest {
   @Test
   void it_should_preserve_schema_order_when_removing_a_required_organization() throws Exception {
     var original = tool(ToolDefinitionBuilder.cloudBuilder()
-      .setReadOnlyHint()
+      .setEffect(ToolDefinitionBuilder.Effect.READ_ONLY)
       .setName("cloud")
       .setDescription("Cloud tool")
       .addRequiredStringProperty("z", "Last")

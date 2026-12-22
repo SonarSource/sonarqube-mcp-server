@@ -49,7 +49,6 @@ public class CreateWebhookTool extends Tool {
     
     return (isSonarQubeCloud ? ToolDefinitionBuilder.cloudBuilder() : ToolDefinitionBuilder.builder())
       .setName(TOOL_NAME)
-      .setAdditiveWrite()
       .setTitle("Create SonarQube Webhook")
       .setDescription(description)
       .addRequiredStringProperty(NAME_PROPERTY, "Name displayed in the administration console of webhooks (max 100 chars)")

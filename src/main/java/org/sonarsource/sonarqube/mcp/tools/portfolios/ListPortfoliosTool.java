@@ -71,7 +71,7 @@ public class ListPortfoliosTool extends Tool {
     }
     
     return builder
-      .setReadOnlyHint()
+      .setEffect(ToolDefinitionBuilder.Effect.READ_ONLY)
       .build();
   }
 

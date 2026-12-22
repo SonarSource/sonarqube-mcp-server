@@ -55,8 +55,8 @@ public class ToolDefinitionBuilder {
   @Nullable
   private Effect effect;
 
-  private enum Effect {
-    READ_ONLY, ADDITIVE_WRITE, DESTRUCTIVE_WRITE
+  public enum Effect {
+    READ_ONLY, DESTRUCTIVE_WRITE
   }
 
   public ToolDefinitionBuilder() {
@@ -212,25 +212,8 @@ public class ToolDefinitionBuilder {
     return addStringProperty(propertyName, projectKeyDescription);
   }
 
-  /**
-   * Marks this tool as read-only, indicating it only reads data and doesn't modify any state.
-   */
-  public ToolDefinitionBuilder setReadOnlyHint() {
-    return setEffect(Effect.READ_ONLY);
-  }
-
-  public ToolDefinitionBuilder setAdditiveWrite() {
-    return setEffect(Effect.ADDITIVE_WRITE);
-  }
-
-  /**
-   * Marks this tool as capable of removing or replacing existing data.
-   */
-  public ToolDefinitionBuilder setDestructiveHint() {
-    return setEffect(Effect.DESTRUCTIVE_WRITE);
-  }
-
-  private ToolDefinitionBuilder setEffect(Effect effect) {
+  public ToolDefinitionBuilder setEffect(Effect effect) {
+    java.util.Objects.requireNonNull(effect, "effect");
     if (this.effect != null) {
       throw new IllegalStateException("Tool effect already set to " + this.effect);
     }
@@ -245,10 +228,6 @@ public class ToolDefinitionBuilder {
 
     if (!properties.keySet().containsAll(requiredProperties)) {
       throw new IllegalStateException("Cannot set a required property that does not exist.");
-    }
-
-    if (effect == null) {
-      throw new IllegalStateException("Missing effect for tool " + name);
     }
 
     var inputSchema = new HashMap<String, Object>();

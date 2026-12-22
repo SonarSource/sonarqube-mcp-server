@@ -67,7 +67,7 @@ public class ArchitectureSetTool extends Tool {
     super((isSonarQubeCloud ? ToolDefinitionBuilder.cloudBuilder() : ToolDefinitionBuilder.builder())
       .setName(TOOL_NAME)
       .setTitle("Set Architecture")
-      .setDestructiveHint()
+      .setEffect(ToolDefinitionBuilder.Effect.DESTRUCTIVE_WRITE)
       .setDescription("Replace intended architecture (omitted content is removed), or create, update or delete explicit project directives.")
       .addProjectKeyProperty(ToolParameters.PROJECT_KEY, configuredProjectKey)
       .addRequiredEnumProperty("target", new String[] {"intended", ArchitectureGetTool.DIRECTIVES}, "intended: replace model; directives: explicit CRUD operations.")
