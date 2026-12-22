@@ -61,7 +61,7 @@ class ChangeIssuesStatusToolTests {
     assertThat(tool.annotations().openWorldHint()).isTrue();
     assertThat(tool.annotations().readOnlyHint()).isFalse();
     assertThat(tool.annotations().idempotentHint()).isFalse();
-    assertThat(tool.annotations().destructiveHint()).isFalse();
+    assertThat(tool.annotations().destructiveHint()).isTrue();
 
     assertThat(tool.outputSchema()).isNull();
   }

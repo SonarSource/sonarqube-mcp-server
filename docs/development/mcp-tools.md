@@ -19,6 +19,15 @@ The startup gate applies to both HTTP and stdio. HTTP adds caller-specific permi
 5. Declare a `private static final ToolAvailability REGISTRATION_AVAILABILITY` on the tool and pass it to `super` with the definition. Register the instance in `ToolCatalog` with `register(new FooTool(...))`; the catalog reads its availability. Use `isEnabledFor()` for caller-specific checks when needed, not as a substitute for known startup gates.
 6. Add regression coverage through the MCP harness and update the user reference.
 
+## Tool annotations
+
+- Give each tool a human-readable title.
+- Set `readOnlyHint` for tools that do not modify state.
+- Set `destructiveHint` for tools that can replace or remove existing data.
+- Keep both hints false for purely additive writes.
+
+Annotations describe tool effects and do not grant permissions.
+
 ## Registration availability
 
 Ordinary tools need only their categories:
