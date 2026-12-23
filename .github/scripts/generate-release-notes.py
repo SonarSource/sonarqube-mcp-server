@@ -44,9 +44,12 @@ No third-party dependencies required — uses Python stdlib only.
 import argparse
 import base64
 import json
+import math
+import random
 import re
 import subprocess
 import sys
+import time
 import urllib.error
 import urllib.request
 from os import environ
@@ -77,6 +80,9 @@ JIRA_KEY_REGEX = re.compile(r"\b[A-Z][A-Z0-9]+-\d+\b")
 JIRA_DEFAULT_BASE_URL = "https://sonarsource.atlassian.net"
 JIRA_MAX_TICKETS = 40
 JIRA_DESCRIPTION_MAX_CHARS = 800
+JIRA_MAX_RETRIES = 5
+JIRA_RETRY_BASE_DELAY_SECONDS = 1.0
+JIRA_RETRY_MAX_DELAY_SECONDS = 120.0
 
 # ---------------------------------------------------------------------------
 # Static style examples used in the prompt. These show Claude the expected
@@ -227,6 +233,62 @@ def extract_jira_keys(commits: list[dict[str, str]]) -> list[str]:
     return keys
 
 
+def _retry_delay_seconds(attempt: int, retry_after: str | None) -> float | None:
+    # Honor the server-provided Retry-After as the minimum delay, then apply
+    # exponential backoff with jitter on top of it (or as the base delay when
+    # Retry-After is absent/invalid), per Atlassian's rate-limiting guidance.
+    # Cap the delay at JIRA_RETRY_MAX_DELAY_SECONDS; if the server asks for
+    # more than that, return None so the caller gives up instead of either
+    # blocking CI for too long or retrying sooner than Retry-After allows.
+    backoff = JIRA_RETRY_BASE_DELAY_SECONDS * (2 ** attempt) + random.uniform(0, 1)
+    if retry_after:
+        try:
+            parsed = float(retry_after)
+            if math.isfinite(parsed) and parsed >= 0:
+                if parsed > JIRA_RETRY_MAX_DELAY_SECONDS:
+                    return None
+                return min(max(parsed, backoff), JIRA_RETRY_MAX_DELAY_SECONDS)
+        except ValueError:
+            pass
+    return min(backoff, JIRA_RETRY_MAX_DELAY_SECONDS)
+
+
+def _wait_before_retry(e: urllib.error.HTTPError, attempt: int, key: str) -> bool:
+    # Sleep before retrying a 429 and return True, or return False when the
+    # error must be logged and skipped: not a 429, retries exhausted, or the
+    # server asked for a longer wait than JIRA_RETRY_MAX_DELAY_SECONDS.
+    if e.code != 429 or attempt >= JIRA_MAX_RETRIES:
+        return False
+    delay = _retry_delay_seconds(attempt, e.headers.get("Retry-After"))
+    if delay is None:
+        return False
+    e.close()
+    print(f"  {key}: 429 rate limited, retrying in {delay:.1f}s…", file=sys.stderr)
+    time.sleep(delay)
+    return True
+
+
+def _request_jira_issue(req: urllib.request.Request, key: str) -> dict | None:
+    # GET is idempotent, so retrying after a 429 is safe. Use Retry-After as
+    # the minimum delay with exponential backoff and jitter on top, and give
+    # up after JIRA_MAX_RETRIES attempts.
+    for attempt in range(JIRA_MAX_RETRIES + 1):
+        try:
+            with urllib.request.urlopen(req, timeout=30) as resp:
+                return json.loads(resp.read())
+        except urllib.error.HTTPError as e:
+            if _wait_before_retry(e, attempt, key):
+                continue
+            body = _read_http_error_body(e, JIRA_ERROR_BODY_PREVIEW_CHARS)
+            detail = f" — {body}" if body else ""
+            print(f"  {key}: {e.code} {e.reason}, skipped{detail}", file=sys.stderr)
+            return None
+        except Exception as e:
+            print(f"  {key}: error fetching, skipped: {e}", file=sys.stderr)
+            return None
+    return None
+
+
 def fetch_jira_ticket(base_url: str, auth_header: str, key: str) -> dict | None:
     # Atlassian REST API v2 returns description as plain text (wiki markup),
     # which is much easier to feed into a prompt than the v3 ADF JSON.
@@ -234,16 +296,8 @@ def fetch_jira_ticket(base_url: str, auth_header: str, key: str) -> dict | None:
     # belongs in user-facing sections or in Miscellaneous.
     url = f"{base_url}/rest/api/2/issue/{key}?fields=summary,description,issuetype,parent"
     req = urllib.request.Request(url, headers={"Authorization": auth_header, "Accept": "application/json"})
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            data = json.loads(resp.read())
-    except urllib.error.HTTPError as e:
-        body = _read_http_error_body(e, JIRA_ERROR_BODY_PREVIEW_CHARS)
-        detail = f" — {body}" if body else ""
-        print(f"  {key}: {e.code} {e.reason}, skipped{detail}", file=sys.stderr)
-        return None
-    except Exception as e:
-        print(f"  {key}: error fetching, skipped: {e}", file=sys.stderr)
+    data = _request_jira_issue(req, key)
+    if data is None:
         return None
 
     fields = (data.get("fields") or {})
