@@ -13,7 +13,7 @@ mcp-server = "2.2.1"
 commons-lang3 = "3.22.0"
 commons-text = "1.15.0"
 ayza = "10.1.2"
-logback = "1.6.8"
+logback = "1.6.10"
 jetty = "12.1.16"
 
 junit = "6.1.3"
