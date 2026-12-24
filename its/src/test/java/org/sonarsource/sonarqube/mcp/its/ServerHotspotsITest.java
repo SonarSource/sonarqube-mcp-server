@@ -52,6 +52,8 @@ import static org.sonarsource.sonarqube.mcp.its.LocalSonarQubeServer.call;
 
 class ServerHotspotsITest {
 
+  private static final String SERVER_VERSION = "sonarqube.it.serverVersion";
+  private static final String MINIMUM_SERVER_VERSION = "2025\\.1\\..+";
   private static final String PROJECT = "mcp-server-hotspots-it";
   private static final String FILE_PATH = "src/main/java/sample/TokenGenerator.java";
   private static final String RULE = "java:S2245";
@@ -64,10 +66,12 @@ class ServerHotspotsITest {
 
   @BeforeAll
   static void startLocalServer(@TempDir Path installation) throws IOException, InterruptedException {
-    if ("DEV".equals(System.getProperty("sonarqube.it.serverVersion"))) {
-      server = LocalSonarQubeServer.start(installation, Map.of(), FileLocation.of(downloadVerifiedXooPlugin(installation).toFile()));
-    } else {
+    var selectedVersion = System.getProperty(SERVER_VERSION);
+    var isPreMigrationServer = selectedVersion != null && selectedVersion.startsWith("2025.1.");
+    if (isPreMigrationServer) {
       server = LocalSonarQubeServer.start(installation);
+    } else {
+      server = LocalSonarQubeServer.start(installation, Map.of(), FileLocation.of(downloadVerifiedXooPlugin(installation).toFile()));
     }
   }
 
@@ -108,7 +112,7 @@ class ServerHotspotsITest {
   }
 
   @Test
-  @DisabledIfSystemProperty(named = "sonarqube.it.serverVersion", matches = "DEV")
+  @EnabledIfSystemProperty(named = SERVER_VERSION, matches = MINIMUM_SERVER_VERSION)
   void should_find_review_and_read_back_an_analyzed_hotspot(@TempDir Path workspace, @TempDir Path storage)
     throws IOException, InterruptedException {
     analyzeFixture(server, workspace);
@@ -119,7 +123,7 @@ class ServerHotspotsITest {
   }
 
   @Test
-  @EnabledIfSystemProperty(named = "sonarqube.it.serverVersion", matches = "DEV")
+  @DisabledIfSystemProperty(named = SERVER_VERSION, matches = MINIMUM_SERVER_VERSION)
   void should_review_a_legacy_hotspot_from_a_custom_analyzer(@TempDir Path workspace, @TempDir Path storage)
     throws IOException, InterruptedException {
     var source = workspace.resolve(XOO_FILE_PATH);
@@ -138,7 +142,7 @@ class ServerHotspotsITest {
   }
 
   @Test
-  @EnabledIfSystemProperty(named = "sonarqube.it.serverVersion", matches = "DEV")
+  @DisabledIfSystemProperty(named = SERVER_VERSION, matches = MINIMUM_SERVER_VERSION)
   void should_find_and_review_the_analyzed_security_issue(@TempDir Path workspace, @TempDir Path storage)
     throws IOException, InterruptedException {
     analyzeFixture(server, workspace);
