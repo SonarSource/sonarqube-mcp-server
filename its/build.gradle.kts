@@ -255,7 +255,7 @@ tasks.register<Test>("serverE2ETests") {
             val zip = if (selectedServer == null) serverDistribution.singleFile else
                 file(providers.environmentVariable("MCP_SERVER_IT_DISTRIBUTION").get())
             val expectedSha256 = if (selectedServer == null)
-                "1b37a6d6f882e32208620597706ee336e9a3495acff826421475618dc747feba" else
+                "a434efb0be39926f8a50d0c06180e9746eb532f48a3e1077434ed0564b8a92ce" else
                 "e597ce20e967158b7df5714a9139de53f301884a9072d1b71b69a362623626cd"
             val sha256 = MessageDigest.getInstance("SHA-256")
             DigestInputStream(zip.inputStream().buffered(), sha256).use { it.transferTo(OutputStream.nullOutputStream()) }
