@@ -73,7 +73,7 @@ public class RunAdvancedCodeAnalysisTool extends Tool {
 
     return builder
       .addEnumProperty(FILE_SCOPE_PROPERTY, VALID_FILE_SCOPES, "Scope of the file: MAIN or TEST (default: MAIN).")
-      .setReadOnlyHint()
+      .setEffect(ToolDefinitionBuilder.Effect.READ_ONLY)
       .build();
   }
 

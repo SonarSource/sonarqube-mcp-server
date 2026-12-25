@@ -63,7 +63,7 @@ public class SearchFilesByCoverageTool extends Tool {
         .addNumberProperty(MAX_COVERAGE_PROPERTY, "Only return files with coverage below this threshold (0-100)")
         .addNumberProperty(PAGE_INDEX_PROPERTY, "Page index (1-based, default: 1)")
         .addNumberProperty(PAGE_SIZE_PROPERTY, "Page size (default: 100, max: 500)")
-        .setReadOnlyHint()
+        .setEffect(ToolDefinitionBuilder.Effect.READ_ONLY)
         .build(),
       REGISTRATION_AVAILABILITY);
     this.serverApiProvider = serverApiProvider;

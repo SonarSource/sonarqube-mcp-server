@@ -22,6 +22,7 @@ import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import jakarta.annotation.Nullable;
 
 public class ToolDefinitionBuilder {
@@ -52,8 +53,12 @@ public class ToolDefinitionBuilder {
   private String name;
   private String title;
   private String description;
-  private boolean isReadOnly;
-  private boolean isDestructive;
+  @Nullable
+  private Effect effect;
+
+  public enum Effect {
+    READ_ONLY, DESTRUCTIVE_WRITE
+  }
 
   public ToolDefinitionBuilder() {
     this.properties = new HashMap<>();
@@ -208,19 +213,12 @@ public class ToolDefinitionBuilder {
     return addStringProperty(propertyName, projectKeyDescription);
   }
 
-  /**
-   * Marks this tool as read-only, indicating it only reads data and doesn't modify any state.
-   */
-  public ToolDefinitionBuilder setReadOnlyHint() {
-    this.isReadOnly = true;
-    return this;
-  }
-
-  /**
-   * Marks this tool as capable of removing or replacing existing data.
-   */
-  public ToolDefinitionBuilder setDestructiveHint() {
-    this.isDestructive = true;
+  public ToolDefinitionBuilder setEffect(Effect effect) {
+    Objects.requireNonNull(effect, "effect");
+    if (this.effect != null) {
+      throw new IllegalStateException("Tool effect already set to " + this.effect);
+    }
+    this.effect = effect;
     return this;
   }
 
@@ -241,8 +239,8 @@ public class ToolDefinitionBuilder {
 
     var toolAnnotations = new McpSchema.ToolAnnotations(
       null,
-      isReadOnly,
-      isDestructive,
+      effect == Effect.READ_ONLY,
+      effect == Effect.DESTRUCTIVE_WRITE,
       false,
       true,
       null);

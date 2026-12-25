@@ -300,7 +300,7 @@ class OAuthScopeHttpTest {
   private Tool tool(String name, boolean readOnly) {
     var definition = ToolDefinitionBuilder.builder().setName(name).setDescription(name);
     if (readOnly) {
-      definition.setReadOnlyHint();
+      definition.setEffect(ToolDefinitionBuilder.Effect.READ_ONLY);
     }
     return new Tool(definition.build(), ToolCategory.ISSUES) {
       @Override

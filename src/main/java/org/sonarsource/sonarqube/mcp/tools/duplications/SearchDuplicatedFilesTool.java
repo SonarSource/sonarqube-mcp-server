@@ -70,7 +70,7 @@ public class SearchDuplicatedFilesTool extends Tool {
           "If not specified, auto-fetches all duplicated files.")
         .addNumberProperty(PAGE_INDEX_PROPERTY, "Optional: Page number for manual pagination (starts at 1). " +
           "If not specified, auto-fetches all duplicated files.")
-        .setReadOnlyHint()
+        .setEffect(ToolDefinitionBuilder.Effect.READ_ONLY)
         .build(),
       REGISTRATION_AVAILABILITY);
     this.serverApiProvider = serverApiProvider;

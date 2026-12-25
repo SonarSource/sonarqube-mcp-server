@@ -44,7 +44,7 @@ public class ListPullRequestsTool extends Tool {
           "Returns the pull request key/ID and source branch for each PR, which can be used with other tools that accept a pullRequest parameter. " +
           "For branch-based analysis without pull requests, use list_branches instead.")
         .addProjectKeyProperty(PROJECT_KEY_PROPERTY, configuredProjectKey)
-        .setReadOnlyHint()
+        .setEffect(ToolDefinitionBuilder.Effect.READ_ONLY)
         .build(),
       REGISTRATION_AVAILABILITY);
     this.serverApiProvider = serverApiProvider;
