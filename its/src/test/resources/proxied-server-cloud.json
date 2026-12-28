@@ -1,0 +1,57 @@
+{
+  "mappings": [
+    {
+      "request": { "method": "GET", "urlPath": "/api/server/version" },
+      "response": { "status": 200, "body": "8.0.0.12345" }
+    },
+    {
+      "request": { "method": "GET", "urlPath": "/organizations/organizations" },
+      "response": {
+        "status": 200,
+        "jsonBody": [{ "key": "proxy-test", "uuidV4": "11111111-1111-4111-8111-111111111111" }]
+      }
+    },
+    {
+      "request": { "method": "GET", "urlPath": "/cag/cag-entitlement/11111111-1111-4111-8111-111111111111" },
+      "response": { "status": 200, "jsonBody": { "hasEntitlement": true, "allowed": true, "featureKey": "contextAugmentation" } }
+    },
+    {
+      "request": { "method": "GET", "urlPath": "/a3s-analysis/org-config/11111111-1111-4111-8111-111111111111" },
+      "response": {
+        "status": 200,
+        "jsonBody": { "id": "11111111-1111-4111-8111-111111111111", "enabled": true, "eligible": true }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "urlPath": "/cag/compass/enablements",
+        "queryParameters": { "organizationId": { "equalTo": "11111111-1111-4111-8111-111111111111" } }
+      },
+      "response": {
+        "status": 200,
+        "jsonBody": { "enablements": [{ "id": "11111111-1111-4111-8111-111111111111", "enabled": true }] }
+      }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "urlPath": "/sca/feature-enabled",
+        "queryParameters": { "organization": { "equalTo": "proxy-test" } }
+      },
+      "response": { "status": 200, "jsonBody": { "enabled": true, "packageCheckEnabled": true } }
+    },
+    {
+      "request": {
+        "method": "GET",
+        "urlPath": "/was-experiments/feature-flags",
+        "queryParameters": { "organizationId": { "equalTo": "11111111-1111-4111-8111-111111111111" } }
+      },
+      "response": { "status": 200, "jsonBody": { "workflow-standards-enable-agentic-readiness-assessment": true } }
+    },
+    {
+      "request": { "method": "GET", "urlPath": "/api/plugins/installed" },
+      "response": { "status": 200, "jsonBody": { "plugins": [] } }
+    }
+  ]
+}

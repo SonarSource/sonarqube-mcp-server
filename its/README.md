@@ -10,16 +10,22 @@ Use Java 21. The transport and proxy container suites require Docker.
 The Server E2E tests use Orchestrator and default to Community Build locally. Set
 `TMPDIR` to a filesystem with free space if the default temporary volume is nearly full.
 Install Maven for suites that run an analysis. The analyzed project fixtures require Git 2.28 or later.
-Suites that launch the native Vortex binary
-directly require Linux. For the Cloud and transport suites, provide the staging
+Suites that launch the native Vortex binary directly require Linux.
+For the Cloud, stdio and HTTP suites, provide the staging
 credential from Vault through `SONARCLOUD_IT_TOKEN`. Its user must belong to
 the `sonarlint-it` organization, which must contain at least one project.
+
+`ProxiedServerITest` runs the packaged server and native Vortex binary against
+a local WireMock container with fixed entitlements and feature flags. It requires
+no staging token. When the tool catalog changes, review the expected proxied
+tool names and the counts for both toolset configurations.
 
 From the repository root, run all three tasks or select a test class by name.
 
 ```bash
 ./gradlew :its:cloudE2ETests :its:serverE2ETests :its:transportTests
 ./gradlew :its:serverE2ETests --tests '*TestClassName'
+./gradlew :its:transportTests --tests '*ProxiedServerITest'
 ```
 
 These suites run separately from `./gradlew test` and `./gradlew build`.
