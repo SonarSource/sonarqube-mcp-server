@@ -35,6 +35,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.sonarsource.sonarqube.mcp.tools.Tool;
@@ -48,7 +49,8 @@ import static org.assertj.core.api.Assertions.assertThat;
  * Integration tests for ProxiedToolsLoader that use a real test MCP server.
  * These tests require Python 3.
  */
-class ProxiedToolsLoaderMediumTest {
+@Tag("integration")
+class ProxiedToolsLoaderIntegrationTest {
 
   private static final ObjectMapper OBJECT_MAPPER = new ObjectMapper();
   private static Path testConfigFile;
@@ -60,7 +62,7 @@ class ProxiedToolsLoaderMediumTest {
 
   @BeforeAll
   static void setupTestEnvironment() {
-    var resourceUrl = ProxiedToolsLoaderMediumTest.class.getResource("/test-mcp-server.py");
+    var resourceUrl = ProxiedToolsLoaderIntegrationTest.class.getResource("/test-mcp-server.py");
     if (resourceUrl != null) {
       testServerScript = Paths.get(resourceUrl.getPath());
     }

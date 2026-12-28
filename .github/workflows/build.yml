@@ -57,7 +57,7 @@ jobs:
           use-develocity: true
           develocity-injection: false
 
-      - name: Stage MCP server JAR for integration tests
+      - name: Stage MCP server JAR for E2E and transport tests
         env:
           PROJECT_VERSION: ${{ steps.build-step.outputs.project-version }}
         run: |
@@ -218,7 +218,7 @@ jobs:
             -Dmaven.repo.local="$MAVEN_FIXTURE_REPO" \
             org.apache.maven.plugins:maven-dependency-plugin:3.10.0:go-offline verify >/dev/null 2>&1
 
-  integration:
+  e2e-and-transport:
     needs: [build, prepare-server-cache]
     if: ${{ !cancelled() && needs.build.result == 'success' }}
     runs-on: sonar-m-docker
@@ -449,11 +449,11 @@ jobs:
           done
           exit "$status"
 
-      - name: Upload integration test reports
+      - name: Upload E2E and transport test reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: integration-test-reports-${{ matrix.name }}
+          name: e2e-and-transport-reports-${{ matrix.name }}
           path: |
             its/build/test-results/
             its/build/reports/tests/
@@ -461,7 +461,7 @@ jobs:
           if-no-files-found: warn
 
   promote:
-    needs: [build, integration]
+    needs: [build, e2e-and-transport]
     runs-on: sonar-xs
     name: Promote
     steps:
