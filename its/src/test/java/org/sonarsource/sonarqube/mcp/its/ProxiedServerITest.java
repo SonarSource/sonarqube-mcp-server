@@ -76,6 +76,10 @@ class ProxiedServerITest {
   @Test
   void should_load_default_toolsets_with_proxied_tools() {
     assertThat(stdioServerContainer.isRunning()).isTrue();
+    assertThat(stdioServerContainer.getEnvMap())
+      .withFailMessage("The proxy fixture must use a test token and disable telemetry")
+      .containsEntry("SONARQUBE_TOKEN", "test-token")
+      .containsEntry("TELEMETRY_DISABLED", "true");
 
     var logs = stdioServerContainer.getLogs();
     assertProxiedTools(logs);
