@@ -17,11 +17,15 @@
 package org.sonarsource.sonarqube.mcp.its;
 
 import java.time.Duration;
-import java.util.regex.Pattern;
+import java.util.List;
+import org.junit.jupiter.api.AutoClose;
 import org.junit.jupiter.api.Test;
 import org.testcontainers.containers.GenericContainer;
+import org.testcontainers.containers.Network;
+import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.utility.MountableFile;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -33,8 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  * - Has correct permissions
  * - Can execute in the target environment (Alpine Linux)
  * - Is gracefully skipped when missing (no hang, clear error log)
- * - Discovers tools from staging org {@code sonarlint-it}, which must have
- *   Vortex (CAG and A3S) enabled
+ * - Discovers the expected tools with Vortex, Compass and SCA enabled in a local Cloud fixture
  * <p>
  * The sonar-context-augmentation binary is downloaded automatically by the
  * {@code downloadCagBinary} Gradle task before tests run.
@@ -43,10 +46,21 @@ import static org.assertj.core.api.Assertions.assertThat;
 class ProxiedServerITest {
 
   private static final String BINARY_PATH = "binaries/sonar-context-augmentation";
-  private static final Pattern CAG_DISCOVERED_TOOLS = Pattern.compile("Connected to 'caas' - discovered (\\d+) tool\\(s\\)");
-  private static final int MIN_CAG_TOOL_COUNT = 11;
-  private static final int DEFAULT_TOOLSETS_OWN_TOOL_COUNT = 23;
-  private static final int ADDITIONAL_TOOLSETS_OWN_TOOL_COUNT = 32;
+  private static final List<String> PROXIED_TOOLS = List.of(
+    "get_downstream_call_flow", "get_upstream_call_flow", "search_by_signature_patterns", "search_by_body_patterns",
+    "get_source_code", "get_type_hierarchy", "get_references", "get_navigation_map", "get_architecture_constraints",
+    "get_guidelines", "check_dependency", "get_decisions");
+
+  @AutoClose
+  private static final Network network = Network.newNetwork();
+
+  // The native binary derives the API hostname by prepending "api." to SONARQUBE_URL's host.
+  @Container
+  private static final GenericContainer<?> cloud = new GenericContainer<>("ghcr.io/wiremock/wiremock:3.13.3-1")
+    .withNetwork(network)
+    .withNetworkAliases("cloud.test", "api.cloud.test")
+    .withCopyFileToContainer(MountableFile.forClasspathResource("proxied-server-cloud.json"), "/home/wiremock/mappings/cloud.json")
+    .waitingFor(Wait.forHealthcheck());
 
   @Container
   private static final GenericContainer<?> stdioServerContainer = createStdioServerContainer("DEFAULT-TOOLSETS-Container");
@@ -62,21 +76,23 @@ class ProxiedServerITest {
   @Test
   void should_load_default_toolsets_with_proxied_tools() {
     assertThat(stdioServerContainer.isRunning()).isTrue();
+    assertThat(stdioServerContainer.getEnvMap())
+      .withFailMessage("The proxy fixture must use a test token and disable telemetry")
+      .containsEntry("SONARQUBE_TOKEN", "test-token")
+      .containsEntry("TELEMETRY_DISABLED", "true");
 
     var logs = stdioServerContainer.getLogs();
-    var proxiedToolCount = discoveredProxiedToolCount(logs);
+    assertProxiedTools(logs);
     assertThat(logs)
       .contains("Loading proxied MCP servers configuration")
       .contains("Successfully loaded 1 proxied MCP server(s)")
       .contains("Initializing 1 proxied MCP server(s)")
       .contains("Connecting to 'caas'")
-      .contains(" - get_source_code", " - get_guidelines")
       .contains("MCP client manager initialization completed. 1/1 server(s) connected")
-      .contains("Loaded " + proxiedToolCount + " proxied tool(s) from 1/1 server(s)")
       .contains("Forwarded instructions from 1 proxied server(s)")
       .contains("Proxied instructions: ")
       .contains("## Context Augmentation")
-      .contains("All tools loaded: " + (DEFAULT_TOOLSETS_OWN_TOOL_COUNT + proxiedToolCount) + " tools after category filtering");
+      .contains("All tools loaded: 35 tools after category filtering");
   }
 
   @Test
@@ -84,19 +100,18 @@ class ProxiedServerITest {
     assertThat(additionalToolsetsServerContainer.isRunning()).isTrue();
 
     var logs = additionalToolsetsServerContainer.getLogs();
-    var proxiedToolCount = discoveredProxiedToolCount(logs);
-    assertThat(logs)
-      .contains("Loaded " + proxiedToolCount + " proxied tool(s) from 1/1 server(s)")
-      .contains("All tools loaded: " + (ADDITIONAL_TOOLSETS_OWN_TOOL_COUNT + proxiedToolCount) + " tools after category filtering");
+    assertProxiedTools(logs);
+    assertThat(logs).contains("All tools loaded: 44 tools after category filtering");
   }
 
-  // CAG adds Compass tools such as get_decisions only while Compass is enabled for the staging org
-  private static int discoveredProxiedToolCount(String logs) {
-    var matcher = CAG_DISCOVERED_TOOLS.matcher(logs);
-    assertThat(matcher.find()).as("CAG tool discovery log line").isTrue();
-    var count = Integer.parseInt(matcher.group(1));
-    assertThat(count).isGreaterThanOrEqualTo(MIN_CAG_TOOL_COUNT);
-    return count;
+  private static void assertProxiedTools(String logs) {
+    assertThat(logs)
+      .contains("Connected to 'caas' - discovered 12 tool(s)")
+      .contains("Loaded 12 proxied tool(s) from 1/1 server(s)");
+    var lines = logs.lines().toList();
+    for (var tool : PROXIED_TOOLS) {
+      assertThat(lines).as("Discovered proxied tool %s", tool).anyMatch(line -> line.endsWith(" - " + tool));
+    }
   }
 
   @Test
@@ -109,23 +124,32 @@ class ProxiedServerITest {
       .contains("SonarQube MCP Server Started");
   }
 
+  private static McpServerTestContainers.ContainerBuilder cloudServerBuilder() {
+    return McpServerTestContainers.cloudBuilder("http://cloud.test:8080", "http://api.cloud.test:8080", "proxy-test", "test-token")
+      // The native proxy needs no Node.js installation from the Alpine repositories.
+      .withAdditionalApkPackages()
+      .withStartupTimeout(Duration.ofMinutes(3));
+  }
+
   private static GenericContainer<?> createStdioServerContainer(String logPrefix) {
-    return McpServerTestContainers.builder()
+    return cloudServerBuilder()
       .withProxiedServersConfig("proxied-mcp-servers-its.json")
       .withCopyFileToContainer(BINARY_PATH, "/app/binaries/sonar-context-augmentation", 0755)
       .withWorkspaceMount()
       .withEnv("SONARQUBE_DEBUG_ENABLED", "true")
-      .withStartupTimeout(Duration.ofMinutes(3))
       .withLogPrefix(logPrefix)
-      .build();
+      .build()
+      .withNetwork(network)
+      .dependsOn(cloud);
   }
 
   private static GenericContainer<?> createMissingBinaryContainer() {
-    return McpServerTestContainers.builder()
+    return cloudServerBuilder()
       .withProxiedServersConfig("proxied-mcp-servers-missing-binary-its.json")
-      .withStartupTimeout(Duration.ofMinutes(3))
       .withLogPrefix("MISSING-BINARY-Container")
-      .build();
+      .build()
+      .withNetwork(network)
+      .dependsOn(cloud);
   }
 
 }
