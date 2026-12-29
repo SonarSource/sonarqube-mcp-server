@@ -27,11 +27,13 @@ import java.util.List;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.sonarsource.sonarqube.mcp.harness.SslTestUtils;
 import org.sonarsource.sonarqube.mcp.transport.HttpTransportSettings.RequestSettings;
 import org.sonarsource.sonarqube.mcp.transport.HttpTransportSettings.TlsSettings;
 
+@Tag("integration")
 class HttpsServerTransportIntegrationTest {
 
   private HttpServerTransportProvider httpsServer;

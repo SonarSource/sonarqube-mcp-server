@@ -30,12 +30,14 @@ import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.sonarsource.sonarqube.mcp.transport.HttpServerTransportProvider;
 import org.sonarsource.sonarqube.mcp.transport.HttpTransportSettings;
 import org.sonarsource.sonarqube.mcp.transport.HttpTransportSettings.RequestSettings;
 import org.sonarsource.sonarqube.mcp.transport.HttpTransportSettings.TlsSettings;
 
+@Tag("integration")
 class AuthenticationIntegrationTest {
 
   private HttpServerTransportProvider httpServer;

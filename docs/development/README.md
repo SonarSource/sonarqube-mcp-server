@@ -5,6 +5,8 @@ Internal contributors follow the [contribution policy](../contributing.md) and [
 
 ## Build and verify
 
+The root `:test` task runs unit and integration tests together. Tests that drive the MCP server through a client against WireMock are integration tests. The `@SonarQubeMcpServerTest` annotation applies the JUnit `integration` tag automatically.
+
 Run commands from the repository root:
 
 ```bash
