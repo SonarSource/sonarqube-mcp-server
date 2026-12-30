@@ -1,6 +1,6 @@
 # Architecture workflows and API behavior
 
-[Tool reference and setup](../README.md#architecture). This document contains the detailed output, validation and recovery behavior for Architecture workflows.
+[Toolset setup](../README.md#toolsets-and-tools) · [Tools reference](https://docs.sonarsource.com/sonarqube-mcp-server/reference/tools). This document contains the detailed output, validation and recovery behavior for Architecture workflows.
 
 **Availability:** Enable `architecture` in `SONARQUBE_TOOLSETS` for stdio or HTTP. Cloud requires a Team or Enterprise plan. Server requires 2026.6 or later and Developer edition or higher; the tools are not available on older Server versions or Community Build.
 
