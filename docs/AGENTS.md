@@ -1,3 +1,8 @@
+---
+title: Documentation rules
+description: Repository-specific rules for writing documentation here.
+---
+
 # Documentation
 
 - Keep user setup and the concise tool reference in `README.md`; put design, rationale, recovery, and developer workflows in focused files under `docs/`.

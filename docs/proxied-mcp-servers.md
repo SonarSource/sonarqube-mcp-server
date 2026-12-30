@@ -1,3 +1,8 @@
+---
+title: Proxied MCP servers architecture
+description: How the server integrates proxied MCP servers and exposes their tools.
+---
+
 # Proxied MCP Servers Architecture
 
 ## Overview

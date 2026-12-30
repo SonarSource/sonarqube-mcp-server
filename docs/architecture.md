@@ -1,3 +1,8 @@
+---
+title: Architecture workflows and API behavior
+description: Output, validation and recovery behavior of the Architecture tools.
+---
+
 # Architecture workflows and API behavior
 
 [Tool reference and setup](../README.md#architecture). This document contains the detailed output, validation and recovery behavior for Architecture workflows.

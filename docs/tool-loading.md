@@ -1,3 +1,8 @@
+---
+title: Tool loading and analyzer synchronization
+description: How tools load at startup while analyzers synchronize in the background.
+---
+
 # Tool Loading and Analyzer Synchronization
 
 ## The Problem

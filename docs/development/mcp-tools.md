@@ -1,3 +1,8 @@
+---
+title: Adding or changing an MCP tool
+description: Steps and contract checks for MCP tools and their schemas.
+---
+
 # Adding or changing an MCP tool
 
 Start from a tool in the same domain. [ListBranchesTool](../../src/main/java/org/sonarsource/sonarqube/mcp/tools/branches/ListBranchesTool.java) demonstrates deployment-specific schemas and typed responses; use it for structure, not as a reason to copy every description.
