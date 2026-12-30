@@ -57,7 +57,7 @@ public class ListAgenticReadinessAssessmentsTool extends Tool {
       .addStringProperty(BRANCH_PROPERTY, "Filter assessments by branch name. Omit to list assessments for all branches.")
       .addNumberProperty(PAGE_INDEX_PROPERTY, "1-based page index (default: 1).")
       .addNumberProperty(PAGE_SIZE_PROPERTY, "Number of items per page, max 100 (default: 50).")
-      .setReadOnlyHint()
+      .setEffect(ToolDefinitionBuilder.Effect.READ_ONLY)
       .build(),
       REGISTRATION_AVAILABILITY);
     this.serverApiProvider = serverApiProvider;

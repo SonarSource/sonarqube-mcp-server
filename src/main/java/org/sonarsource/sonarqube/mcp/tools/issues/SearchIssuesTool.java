@@ -84,7 +84,7 @@ public class SearchIssuesTool extends Tool {
         "Set true before deferring to fetch available transitions and the Cloud deferralDeadline. Defaults to false.")
       .addNumberProperty(PAGE_INDEX_PROPERTY, "An optional 1-based page index. Defaults to 1.")
       .addNumberProperty(PAGE_SIZE_PROPERTY, "An optional page size. Must be greater than 0 and less than or equal to 500. Defaults to 100.")
-      .setReadOnlyHint()
+      .setEffect(ToolDefinitionBuilder.Effect.READ_ONLY)
       .build();
   }
 

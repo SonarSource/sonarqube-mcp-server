@@ -20,13 +20,21 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.assertj.core.api.InstanceOfAssertFactories.LIST;
 import static org.assertj.core.api.InstanceOfAssertFactories.MAP;
 
 class ToolDefinitionBuilderTest {
 
   @Test
-  void it_should_keep_annotation_defaults_for_unrelated_tools() {
+  void it_should_reject_repeated_effects() {
+    var builder = ToolDefinitionBuilder.builder().setEffect(ToolDefinitionBuilder.Effect.READ_ONLY);
+    assertThatIllegalStateException().isThrownBy(() -> builder.setEffect(ToolDefinitionBuilder.Effect.DESTRUCTIVE_WRITE)).withMessageContaining("already set");
+    assertThatIllegalStateException().isThrownBy(() -> builder.setEffect(ToolDefinitionBuilder.Effect.READ_ONLY)).withMessageContaining("already set");
+  }
+
+  @Test
+  void it_should_mark_additive_writes_as_non_destructive() {
     var annotations = ToolDefinitionBuilder.builder().setName("standard_tool").setDescription("Standard tool").build().annotations();
 
     assertThat(annotations.readOnlyHint()).isFalse();
@@ -37,7 +45,7 @@ class ToolDefinitionBuilderTest {
   @Test
   void it_should_preserve_destructive_annotation_without_organization() {
     var definition = ToolDefinitionBuilder.cloudBuilder().setName("destructive_tool").setDescription("Destructive tool")
-      .setDestructiveHint().build();
+      .setEffect(ToolDefinitionBuilder.Effect.DESTRUCTIVE_WRITE).build();
 
     var fixed = ToolDefinitionBuilder.withoutOrganization(definition);
 
@@ -49,6 +57,7 @@ class ToolDefinitionBuilderTest {
   @Test
   void it_should_exclude_organization_from_standard_tool_schemas() {
     var definition = ToolDefinitionBuilder.builder()
+      .setEffect(ToolDefinitionBuilder.Effect.READ_ONLY)
       .setName("standard_tool")
       .setDescription("Standard tool")
       .addRequiredStringProperty(ToolParameters.PROJECT_KEY, "Project key")
@@ -63,6 +72,7 @@ class ToolDefinitionBuilderTest {
   @Test
   void it_should_include_optional_organization_in_cloud_tool_schemas() {
     var definition = ToolDefinitionBuilder.cloudBuilder()
+      .setEffect(ToolDefinitionBuilder.Effect.READ_ONLY)
       .setName("cloud_tool")
       .setDescription("Cloud tool")
       .addRequiredStringProperty(ToolParameters.PROJECT_KEY, "Project key")
@@ -83,7 +93,7 @@ class ToolDefinitionBuilderTest {
       .setTitle("Cloud tool")
       .setDescription("Cloud tool description")
       .addRequiredStringProperty(ToolParameters.PROJECT_KEY, "Project key")
-      .setReadOnlyHint()
+      .setEffect(ToolDefinitionBuilder.Effect.READ_ONLY)
       .build();
 
     var fixed = ToolDefinitionBuilder.withoutOrganization(definition);
@@ -100,6 +110,7 @@ class ToolDefinitionBuilderTest {
   @Test
   void it_should_advertise_integer_bounds_when_provided() {
     var definition = ToolDefinitionBuilder.builder()
+      .setEffect(ToolDefinitionBuilder.Effect.READ_ONLY)
       .setName("bounded_tool")
       .setDescription("Bounded tool")
       .addIntegerProperty("depth", "Levels", 1, 64)

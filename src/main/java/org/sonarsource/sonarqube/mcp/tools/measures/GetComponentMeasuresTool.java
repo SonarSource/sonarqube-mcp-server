@@ -49,7 +49,7 @@ public class GetComponentMeasuresTool extends Tool {
       .addProjectKeyProperty(PROJECT_KEY_PROPERTY, configuredProjectKey)
       .addBranchAndPullRequestProperties()
       .addArrayProperty(METRIC_KEYS_PROPERTY, "string", "The metric keys to retrieve (e.g. ncloc, complexity, violations, coverage)")
-      .setReadOnlyHint()
+      .setEffect(ToolDefinitionBuilder.Effect.READ_ONLY)
       .build(),
       REGISTRATION_AVAILABILITY);
     this.serverApiProvider = serverApiProvider;

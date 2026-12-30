@@ -106,7 +106,7 @@ public class ArchitectureGetTool extends Tool {
       .addIntegerProperty(ToolParameters.PAGE_SIZE, "Current from/to: default/max " + DependencyQuery.MAX_PAGE_SIZE
         + "; directives and findings: default and maximum " + ArchitectureApi.MAX_FINDING_PAGE_SIZE + " (findings: 0 counts only).",
         0, ArchitectureApi.MAX_FINDING_PAGE_SIZE)
-      .setReadOnlyHint();
+      .setEffect(ToolDefinitionBuilder.Effect.READ_ONLY);
     builder.addStringProperty(CURSOR_PROPERTY, "Continue one finding with its nextCursor. Omit filters, selectors and pagination.")
       .addStringProperty(DIRECTIVE_ID_PROPERTY, "Full directive by UUID; pages omit descriptions.")
       .addEnumProperty(TYPE_PROPERTY, ArchitectureApi.FINDING_TYPES.toArray(String[]::new), "only findings of this type.")

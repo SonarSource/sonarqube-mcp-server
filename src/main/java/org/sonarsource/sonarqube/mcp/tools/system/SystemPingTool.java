@@ -35,7 +35,7 @@ public class SystemPingTool extends Tool {
       .setName(TOOL_NAME)
       .setTitle("Ping SonarQube Server System")
       .setDescription("Ping the SonarQube Server system to check if it's alive. Returns 'pong' as plain text.")
-      .setReadOnlyHint()
+      .setEffect(ToolDefinitionBuilder.Effect.READ_ONLY)
       .build(),
       REGISTRATION_AVAILABILITY);
     this.serverApiProvider = serverApiProvider;

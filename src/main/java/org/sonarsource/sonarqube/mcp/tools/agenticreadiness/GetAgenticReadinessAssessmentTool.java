@@ -44,7 +44,7 @@ public class GetAgenticReadinessAssessmentTool extends Tool {
           + "until status is COMPLETED (or FAILED/INTERRUPTED). When COMPLETED, returns the overall "
           + "readiness level and a per-pillar breakdown, each with recommended actions and supporting evidence.")
       .addRequiredStringProperty("assessmentId", "The assessment ID returned by start_agentic_readiness_assessment.")
-      .setReadOnlyHint()
+      .setEffect(ToolDefinitionBuilder.Effect.READ_ONLY)
       .build(),
       REGISTRATION_AVAILABILITY);
     this.serverApiProvider = serverApiProvider;

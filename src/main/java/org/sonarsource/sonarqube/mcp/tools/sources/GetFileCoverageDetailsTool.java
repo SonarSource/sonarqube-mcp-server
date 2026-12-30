@@ -46,7 +46,7 @@ public class GetFileCoverageDetailsTool extends Tool {
           "Use after identifying files with low coverage via search_files_by_coverage.")
         .addRequiredStringProperty(KEY_PROPERTY, "File key (e.g. my_project:src/foo/Bar.java)")
         .addBranchAndPullRequestProperties()
-        .setReadOnlyHint()
+        .setEffect(ToolDefinitionBuilder.Effect.READ_ONLY)
         .build(),
       REGISTRATION_AVAILABILITY);
     this.serverApiProvider = serverApiProvider;

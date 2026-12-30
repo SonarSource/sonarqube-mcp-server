@@ -34,7 +34,7 @@ public class ListOrganizationsTool extends Tool {
       .setName(TOOL_NAME)
       .setTitle("List Your SonarQube Cloud Organizations")
       .setDescription("List SonarQube Cloud organizations that a user is a member of.")
-      .setReadOnlyHint()
+      .setEffect(ToolDefinitionBuilder.Effect.READ_ONLY)
       .build(), REGISTRATION_AVAILABILITY);
     this.serverApiProvider = serverApiProvider;
   }

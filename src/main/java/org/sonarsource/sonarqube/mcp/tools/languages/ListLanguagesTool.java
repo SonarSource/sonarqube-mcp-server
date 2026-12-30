@@ -38,7 +38,7 @@ public class ListLanguagesTool extends Tool {
       .setTitle("List SonarQube Supported Languages")
       .setDescription("List all programming languages supported in this instance")
       .addStringProperty(QUERY_PROPERTY, "Optional pattern to match language keys/names against")
-      .setReadOnlyHint()
+      .setEffect(ToolDefinitionBuilder.Effect.READ_ONLY)
       .build(),
       REGISTRATION_AVAILABILITY);
     this.serverApiProvider = serverApiProvider;

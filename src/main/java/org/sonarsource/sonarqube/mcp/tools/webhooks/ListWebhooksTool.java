@@ -50,7 +50,7 @@ public class ListWebhooksTool extends Tool {
       .setTitle("List SonarQube Webhooks")
       .setDescription(description)
       .addStringProperty(PROJECT_PROPERTY, "Optional project key to list project-specific webhooks")
-      .setReadOnlyHint()
+      .setEffect(ToolDefinitionBuilder.Effect.READ_ONLY)
       .build();
   }
 

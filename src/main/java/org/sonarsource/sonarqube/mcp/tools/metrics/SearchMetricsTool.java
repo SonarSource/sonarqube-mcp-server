@@ -41,7 +41,7 @@ public class SearchMetricsTool extends Tool {
       .setDescription("Search for available metrics")
       .addNumberProperty(PAGE_INDEX_PROPERTY, "1-based page index (default: 1)")
       .addNumberProperty(PAGE_SIZE_PROPERTY, "Page size. Must be greater than 0 and less than or equal to 500 (default: 100)")
-      .setReadOnlyHint()
+      .setEffect(ToolDefinitionBuilder.Effect.READ_ONLY)
       .build(),
       REGISTRATION_AVAILABILITY);
     this.serverApiProvider = serverApiProvider;

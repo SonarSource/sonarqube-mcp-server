@@ -55,7 +55,7 @@ public class ChangeIssueStatusTool extends Tool {
     var builder = ToolDefinitionBuilder.builder()
       .setName(TOOL_NAME)
       .setTitle("Change SonarQube Issue Status")
-      .setDestructiveHint()
+      .setEffect(ToolDefinitionBuilder.Effect.DESTRUCTIVE_WRITE)
       .setDescription((cloud
         ? "Accept, mark false positive, reopen, or defer an issue until a date.\n"
         : "Accept, mark false positive, or reopen an issue.\n") + """

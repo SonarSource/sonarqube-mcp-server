@@ -116,7 +116,7 @@ public class AnalyzeCodeSnippetTool extends Tool {
       .addStringProperty(SNIPPET_PROPERTY, "Code snippet to filter issues - must match content within the analyzed file")
       .addEnumProperty(LANGUAGE_PROPERTY, VALID_LANGUAGES, "Language of the code (e.g., 'java', 'python', 'ts', 'tsx', 'js', 'jsx')")
       .addEnumProperty(SCOPE_PROPERTY, VALID_SCOPES, "Scope of the file: MAIN or TEST (default: MAIN)")
-      .setReadOnlyHint()
+      .setEffect(ToolDefinitionBuilder.Effect.READ_ONLY)
       .build();
   }
 
