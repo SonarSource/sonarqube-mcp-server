@@ -68,7 +68,7 @@ Prerequisites and local commands are in [the E2E guide](../its/README.md).
 - Name transport tests `*ITest` without a `Staging` or `Server` prefix. `:its:transportTests` discovers them automatically.
 - Verify each new suite appears in the CI job's test report.
 - Keep Server versions explicit when testing compatibility boundaries. Preserve coverage for the oldest supported behavior when adding a newer fixture.
-- Use Vault-backed staging credentials and disposable Server credentials. Keep telemetry isolated. Report any tests skipped because Docker or other prerequisites were unavailable.
+- Use dedicated staging credentials and disposable Server credentials. Keep telemetry isolated. Report any tests skipped because Docker or other prerequisites were unavailable.
 
 ## Run
 

@@ -23,7 +23,8 @@ Information that is already public, such as documented product features or how t
 
 This repository holds the MCP server (`src/`), its E2E and transport suites (`its/`) and its design docs (`docs/`).
 SonarQube Server, SonarQube Cloud, SonarLint Core and the analyzers are not here; the server consumes them.
-Changing tool names, schemas or configuration can break the MCP clients that use them.
+Changing tool names, schemas or configuration can break the MCP clients that use them, including `sonarqube-agent-plugins`,
+`sonarqube-cli` and `sonarqube-mcp-server-zed`.
 
 Paths below are explicit routes: read the applicable files even when your agent does not automatically load nested instructions.
 
