@@ -1,3 +1,8 @@
+---
+title: Development guide
+description: How to build, verify, lock dependencies and prepare a pull request.
+---
+
 # Development
 
 Use JDK 21 and the Gradle wrapper. Docker is required for transport and proxy tests.
@@ -40,10 +45,11 @@ Review the final diff after squashing your fixups. Re-run affected checks after 
 
 ## Design references
 
+- [Testing](../testing.md)
 - [Adding or changing MCP tools](mcp-tools.md)
 - [Instruction maintenance](agent-instructions.md)
 - [Tool loading and analyzer synchronization](../tool-loading.md)
 - [Stdio transport](../stdio-transport-architecture.md)
-- [HTTP authentication and request isolation](../http-authentication-architecture.md)
+- [HTTP authentication and request isolation](../http-authentication-architecture/index.md)
 - [Proxied MCP servers](../proxied-mcp-servers.md)
 - [Architecture workflows and recovery](../architecture.md)

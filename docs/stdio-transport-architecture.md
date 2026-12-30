@@ -1,3 +1,8 @@
+---
+title: Stdio transport architecture
+description: How the stdio transport works.
+---
+
 # Stdio Transport Architecture
 
 ---
