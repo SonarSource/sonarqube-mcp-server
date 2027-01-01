@@ -3,6 +3,10 @@ name: Full release
 on:
   workflow_dispatch:
     inputs:
+      notes-reviewed:
+        description: 'I reviewed the release notes'
+        type: boolean
+        default: false
       short-description:
         description: 'A short description for the release ticket'
         required: true
@@ -24,13 +28,16 @@ on:
 
 jobs:
   check-draft-exists:
-    name: Check draft release exists
+    name: Verify reviewed release notes
     runs-on: sonar-xs
     # contents: write is required — draft releases are only visible to tokens with write access.
     permissions:
       contents: write
+      statuses: read # release version comes from the Repox commit status
     outputs:
       release-version: ${{ steps.version.outputs.release-version }}
+      draft-id: ${{ steps.review.outputs.draft-id }}
+      notes-artifact: reviewed-release-notes-${{ github.run_attempt }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,30 +45,25 @@ jobs:
 
       - name: Get release version
         id: version
-        run: |
-          RAW=$(grep '^version=' gradle.properties | sed -E 's/^version=//; s/-SNAPSHOT$//')
-          IFS='.' read -ra PARTS <<< "$RAW"
-          while [ "${#PARTS[@]}" -lt 3 ]; do PARTS+=("0"); done
-          VERSION="${PARTS[0]}.${PARTS[1]}.${PARTS[2]}"
-          echo "release-version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "Resolved release version: $VERSION"
+        uses: SonarSource/release-github-actions/get-release-version@e9a93a9d84a482a3a90d750cd3079d645b7d423a # 1.9.16
+        with:
+          branch: ${{ inputs.branch }}
 
-      - name: Verify draft release exists for expected version
+      - name: Verify and snapshot the reviewed draft
+        id: review
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           VERSION: ${{ steps.version.outputs.release-version }}
-        run: |
-          echo "Expecting a draft release tagged '$VERSION'."
-          IS_DRAFT=$(gh release view "$VERSION" --json isDraft -q '.isDraft' 2>/dev/null || echo "missing")
-          if [ "$IS_DRAFT" = "true" ]; then
-            echo "Found a draft release tagged '$VERSION'. Proceeding."
-          elif [ "$IS_DRAFT" = "false" ]; then
-            echo "::error::Release '$VERSION' already exists and is published. Aborting to avoid duplicate publication."
-            exit 1
-          else
-            echo "::error::No draft release tagged '$VERSION' found. Run prepare-release-notes.yml first to generate and review the release notes."
-            exit 1
-          fi
+          BRANCH: ${{ inputs.branch }}
+          REVIEWED: ${{ inputs.dry-run || inputs.notes-reviewed }}
+        run: bash .github/scripts/release-draft.sh review
+
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        with:
+          name: reviewed-release-notes-${{ github.run_attempt }}
+          path: reviewed-release-notes.md
+          if-no-files-found: error
 
   release:
     name: Release
@@ -134,17 +136,18 @@ jobs:
     permissions:
       contents: write
     steps:
-      - name: Copy draft body to published release and delete draft
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.branch }}
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.check-draft-exists.outputs.notes-artifact }}
+
+      - name: Publish the reviewed snapshot and clean up its draft
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
-          DRAFT_VERSION: ${{ needs.check-draft-exists.outputs.release-version }}
+          DRAFT_ID: ${{ needs.check-draft-exists.outputs.draft-id }}
+          VERSION: ${{ needs.check-draft-exists.outputs.release-version }}
           RELEASED_VERSION: ${{ needs.release.outputs.released-version }}
-        run: |
-          echo "Copying notes from draft '$DRAFT_VERSION' to published release '$RELEASED_VERSION'..."
-          gh release view "$DRAFT_VERSION" --json body --jq '.body' > release-notes.md
-          gh release edit "$RELEASED_VERSION" --notes-file release-notes.md
-          # Draft releases do not create a git tag, so --cleanup-tag is intentionally omitted.
-          echo "Deleting draft '$DRAFT_VERSION'..."
-          gh release delete "$DRAFT_VERSION" --yes
-          echo "Done."
+        run: bash .github/scripts/release-draft.sh publish
