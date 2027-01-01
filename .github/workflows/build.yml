@@ -37,7 +37,7 @@ jobs:
 
       - uses: SonarSource/mise-action-wrapper@65aa289d3f408f4999d13a52a14cde4f54b48442 # 2.0.0
         with:
-          version: 2026.6.1
+          version: 2026.12.20
 
       - name: Cache CAG binary
         uses: SonarSource/gh-action_cache@10fff0296bfc17164fb1ed6473f7238df3430ebf # v1.7.5
@@ -84,7 +84,7 @@ jobs:
 
       - uses: SonarSource/mise-action-wrapper@65aa289d3f408f4999d13a52a14cde4f54b48442 # 2.0.0
         with:
-          version: 2026.6.1
+          version: 2026.12.20
 
       - name: Vault (Repox Edge reader token)
         id: vault_repox
@@ -285,7 +285,7 @@ jobs:
 
       - uses: SonarSource/mise-action-wrapper@65aa289d3f408f4999d13a52a14cde4f54b48442 # 2.0.0
         with:
-          version: 2026.6.1
+          version: 2026.12.20
 
       - name: Vault (SonarCloud IT token)
         if: ${{ matrix.suite != 'server' }}
